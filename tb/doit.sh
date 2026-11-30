@@ -75,7 +75,7 @@ for file in "${files[@]}"; do
                 -LDFLAGS "-lgtest -lgtest_main -lpthread" || exit 1
 
     # Build C++ project with automatically generated Makefile
-    make -j -C "$build_root/obj_dir" -f Vdut.mk || exit 1
+    make -j -C "$build_root/obj_dir" -f Vdut.mk CFG_CXXFLAGS_STD_NEWEST=-std=gnu++17
 
     # Run executable simulation file
     "$build_root/obj_dir/Vdut"
