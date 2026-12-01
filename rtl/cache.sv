@@ -19,7 +19,8 @@ module cache #(
     output logic [ADDR_WIDTH-1:0] D_a,         // Address to data_mem
     output logic [DATA_WIDTH-1:0] D_wd,        // Write data sent to data_mem
     output logic                  D_we,        // Write enable sent to data_mem
-    output logic [2:0]            D_data_ctrl  // Data control sent to data_mem
+    output logic [2:0]            D_data_ctrl, // Data control sent to data_mem
+    output logic                  D_access     // memory access for next level up
 );
 
 
@@ -51,6 +52,7 @@ module cache #(
     assign tag      = a[ADDR_WIDTH-1 : BYTE_OFFSET + SET_LENGTH];
     assign index    = a[BYTE_OFFSET + SET_LENGTH-1 : BYTE_OFFSET];
     assign b_offset = a[BYTE_OFFSET-1 : 0]; 
+    assign D_access = mem_access && (we || !hit);
 
     //assign hit = valid[index] && (tag == cache[index][TAG_LENGTH + DATA_WIDTH-1 : DATA_WIDTH]);
 
