@@ -13,6 +13,7 @@ module cache #(
     input logic  [2:0]            data_ctrl,   // Data control (synonymous to funct3)
     input logic                   clk,
     input logic  [DATA_WIDTH-1:0] rd,          // Read data from data_mem
+    input logic                   mem_access,
 
     output logic [DATA_WIDTH-1:0] data_out,    // Read data full output
     output logic [ADDR_WIDTH-1:0] D_a,         // Address to data_mem
@@ -20,6 +21,16 @@ module cache #(
     output logic                  D_we,        // Write enable sent to data_mem
     output logic [2:0]            D_data_ctrl  // Data control sent to data_mem
 );
+
+
+    localparam NUM_SETS = 1 << SET_LENGTH;
+
+    typedef struct packed {
+        logic root;
+        logic left_pair;
+        logic right_pair;
+    } tree_t;
+    tree_t plru [NUM_SETS];
 
     //internal arrays
     logic [WAYS-1:0]                    valid [2**SET_LENGTH-1:0];
@@ -46,23 +57,33 @@ module cache #(
     always_comb begin
         hit     = 1'b0;
         hit_match = '0;
-        replace  = '0;
         for (int i = 0; i < WAYS; i++) begin
             if (valid[index][i] && (tag == cache[index][i][TAG_LENGTH + DATA_WIDTH-1 : DATA_WIDTH])) begin
                 hit     = 1'b1;
                 hit_match = i[$clog2(WAYS)-1:0];
             end
-            if (age[index][i] == WAYS-1)
-                replace = i[$clog2(WAYS)-1:0];
         end
+
+        //first invalid way without plru
+        if      (!valid[index][0]) replace = 2'd0;
+        else if (!valid[index][1]) replace = 2'd1;
+        else if (!valid[index][2]) replace = 2'd2;
+        else if (!valid[index][3]) replace = 2'd3;
+        else if (plru[index].root) replace = {1'b1, plru[index].right_pair};
+        else                       replace = {1'b0, plru[index].left_pair};
+
     end
 
     assign current_way = hit ? hit_match : replace; 
 
     initial begin
+        if (WAYS != 4 || DATA_WIDTH != 32 || BYTE_OFFSET != 2 ||
+            TAG_LENGTH != ADDR_WIDTH - SET_LENGTH - BYTE_OFFSET)
+            $fatal(1, "Expected four ways, 32-bit words and a matching tag width");
         //initialise every value in the cache to be 0 initially
         for (int i = 0; i < (2**SET_LENGTH); i++) begin
             valid[i] = '0;
+            plru[i] = '0;
             for (int j = 0; j < WAYS; j++) begin
                 cache[i][j] = '0;
                 age[i][j]   = ($clog2(WAYS)+1)'(j);
@@ -71,7 +92,7 @@ module cache #(
     end
 
     always_comb begin
-        D_we = we;
+        D_we = mem_access && we;
         D_wd = wd;
         if (we) begin
             D_a         = a;                // stores: exact address and funct3 (write-through)
@@ -110,7 +131,7 @@ module cache #(
     end
 
     always_ff @(posedge clk) begin //sequential write
-        if (we) begin
+        if (mem_access && we && hit) begin
             if(hit) begin
                 case (data_ctrl)
                     3'b000: begin
@@ -129,18 +150,18 @@ module cache #(
                 endcase
             end
         end
-        else if(!hit) begin
+        else if(mem_access && !we && !hit) begin
             cache[index][replace] <= {tag, rd};
             valid[index][replace] <= 1'b1;
         end
 
         //LRU
-        if (hit || !we) begin
-            for (int i = 0; i < WAYS; i++) begin
-                if (age[index][i] < age[index][current_way])
-                    age[index][i] <= age[index][i] + 1'b1;
-            end
-            age[index][current_way] <= '0;
+        if (mem_access && (hit || !we)) begin
+            plru[index].root <= ~current_way[1];
+            if (current_way[1])
+                plru[index].right_pair <= ~current_way[0];
+            else
+                plru[index].left_pair <= ~current_way[0];
         end
     end
     
