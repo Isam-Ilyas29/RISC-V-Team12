@@ -1,34 +1,10 @@
-/*
-                              +----------------+
-                      +------>|  Control Unit  |<----------------------------+
-                      |       +----------------+                             |
-                      |                                                      | branch_taken
-                      |                                                      |
-+------+    +-------+ |  +-------+                                    +------------+
-|      |    |       | |  |       |-rd1---+--------------------------->|   Branch   |
-|  PC  |--->| Instr |-+->|  Reg  |       |             +------------->|    Unit    |
-|      |    |  Mem  |    | File  |-rd2-----------+-----+              +------------+
-+------+    +-------+    +-------+       |       |
-   ^            |            ^           |       v
-   |            |            |           |    +-----+     +-----+    +----------+  +--------+
-   |            +-> Extend ------ imm ------->| Mux |---->|     |--+>| Data Mem |->|        |
-   |                         |           |    +-----+     | ALU |  | +----------+  | Result |
-   |                         |           +--------------->|     |  +-------------->|  Mux   |
-   |                         |                            +-----+  |               +--------+
-   |                         |                                     |                    |
-   |                         |                                     |                    |
-   |                         |                                     |                    |
-   |                         +--------------- write back -------------------------------+
-   |                                                               |
-   +-------------------------- alu_result (jalr) ------------------+
-
-*/
 
 module top #(
     parameter DATA_WIDTH = 32
 ) (
     input  logic                  clk,
     input  logic                  rst,
+    input  logic                  trigger,
     output logic [DATA_WIDTH-1:0] a0
 );
     // Signals
@@ -38,21 +14,28 @@ module top #(
     // Instruction
     logic [31:0] instr;
     // Control
-    logic reg_write, alu_src, mem_write, branch_taken;
+    logic reg_write, alu_src, mem_write, branch_taken, D_we;
     logic [1:0] pc_ctrl;
-    logic [2:0] imm_src, result_src, data_ctrl, branch_ctrl;
+    logic [2:0] imm_src, result_src, data_ctrl, branch_ctrl, D_data_ctrl;
     logic [3:0] alu_ctrl;
     // Datapath
-    logic [DATA_WIDTH-1:0] rd1, rd2, imm_ext, src_b, alu_result, read_data, result;
+    logic [DATA_WIDTH-1:0] rd1, rd2, imm_ext, src_b, alu_result, read_data, result, 
+                            D_wd, D_a, memory_data;
+    logic [DATA_WIDTH-1:0] data_out;
+    logic trigger_address;
+
+    // Read-only button input, immediately above the 128 KiB data RAM.
+    assign trigger_address = alu_result == 32'h00020000;
+    assign read_data = trigger_address ? {{(DATA_WIDTH-1){1'b0}}, trigger} : data_out;
 
     // Next PC: PC+4 / PC+imm (branch) / ALU result (jump)
     program_counter pc_unit (
         .clk       (clk),
         .rst       (rst),
         .pc_ctrl   (pc_ctrl),
-        .immediate (imm_ext),
+        .immediate (imm_ext),   
         .alu_result(alu_result),
-        .pc        (pc),
+        .pc        (pc),        
         .pc_plus_4 (pc_plus_4)
     );
 
@@ -84,7 +67,7 @@ module top #(
 
     reg_file rf (
         .clk(clk),
-        .we3(reg_write),
+        .we3(reg_write && !rst),
         .ad1(instr[19:15]),
         .ad2(instr[24:20]),
         .ad3(instr[11:7]),
@@ -124,13 +107,27 @@ module top #(
     );
 
     // MEMORY
-    data_mem dmem (
-        .a        (alu_result),
-        .wd       (rd2),
-        .we       (mem_write),
-        .data_ctrl(data_ctrl),
+    data_mem #(.ADDRESS_WIDTH(17)) dmem (
+        .a        (D_a),
+        .wd       (D_wd),
+        .we       (D_we && !rst && !trigger_address),
+        .data_ctrl(D_data_ctrl),
         .clk      (clk),
-        .rd       (read_data)
+        .rd       (memory_data)
+    );
+
+    cache four_way_cache (
+        .a          (alu_result),
+        .wd         (rd2),
+        .we         (mem_write && !rst && !trigger_address),
+        .data_ctrl  (data_ctrl),
+        .clk        (clk),
+        .rd         (memory_data),
+        .data_out   (data_out),
+        .D_a        (D_a),
+        .D_wd       (D_wd),
+        .D_we       (D_we),
+        .D_data_ctrl(D_data_ctrl)
     );
 
     // WRITEBACK
