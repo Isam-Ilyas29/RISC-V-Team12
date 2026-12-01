@@ -23,8 +23,8 @@ module cache #(
 
     //internal arrays
     logic [WAYS-1:0]                    valid [2**SET_LENGTH-1:0];
-    logic [TAG_LENGTH + DATA_WIDTH-1:0] cache [SET_LENGTH-1:0][WAYS-1:0];
-    logic [$clog2(WAYS)]                time  [2**SET_LENGTH-1:0][WAYS-1:0];
+    logic [TAG_LENGTH + DATA_WIDTH-1:0] cache [2**SET_LENGTH-1:0][WAYS-1:0];
+    logic [$clog2(WAYS):0]              age  [2**SET_LENGTH-1:0][WAYS-1:0];
 
     //represents different segments of addresses in a more readable manner
     logic hit;
@@ -33,44 +33,46 @@ module cache #(
     logic [BYTE_OFFSET-1:0] b_offset;
     logic [DATA_WIDTH-1:0]  word;
 
-    logic [$clog2(WAYS):0] hit_match;   // which way matched
-    logic [$clog2(WAYS):0] replace;     // which way to be replaced
-    logic [$clog2(WAYS):0] current_way; // the way used this cycle
+    logic [$clog2(WAYS)-1:0] hit_match;   // which way matched
+    logic [$clog2(WAYS)-1:0] replace;     // which way to be replaced
+    logic [$clog2(WAYS)-1:0] current_way; // the way used this cycle
 
     assign tag      = a[ADDR_WIDTH-1 : BYTE_OFFSET + SET_LENGTH];
     assign index    = a[BYTE_OFFSET + SET_LENGTH-1 : BYTE_OFFSET];
-    assign byte_off = a[BYTE_OFFSET-1 : 0]; 
+    assign b_offset = a[BYTE_OFFSET-1 : 0]; 
 
     //assign hit = valid[index] && (tag == cache[index][TAG_LENGTH + DATA_WIDTH-1 : DATA_WIDTH]);
 
     always_comb begin
         hit     = 1'b0;
-        hit_way = '0;
+        hit_match = '0;
         replace  = '0;
         for (int i = 0; i < WAYS; i++) begin
             if (valid[index][i] && (tag == cache[index][i][TAG_LENGTH + DATA_WIDTH-1 : DATA_WIDTH])) begin
                 hit     = 1'b1;
-                hit_way = i[$clog2(WAYS)-1:0];
+                hit_match = i[$clog2(WAYS)-1:0];
             end
             if (age[index][i] == WAYS-1)
                 replace = i[$clog2(WAYS)-1:0];
         end
     end
 
-    assign current_way = hit ? hit_way : replace; 
+    assign current_way = hit ? hit_match : replace; 
 
     initial begin
         //initialise every value in the cache to be 0 initially
         for (int i = 0; i < (2**SET_LENGTH); i++) begin
-            for (int j = 0; j < WAYS; j++)
+            valid[i] = '0;
+            for (int j = 0; j < WAYS; j++) begin
                 cache[i][j] = '0;
-                age[i][j]   = j;
+                age[i][j]   = ($clog2(WAYS)+1)'(j);
+            end
         end
     end
 
     always_comb begin
-        D_we <= we;
-        D_wd <= wd;
+        D_we = we;
+        D_wd = wd;
         if (we) begin
             D_a         = a;                // stores: exact address and funct3 (write-through)
             D_data_ctrl = data_ctrl;
@@ -79,25 +81,25 @@ module cache #(
             D_data_ctrl = 3'b010;           // so a miss can fill the cache
         end
 
-        if (hit) word = cache[index][hit_way][DATA_WIDTH-1:0];
+        if (hit) word = cache[index][hit_match][DATA_WIDTH-1:0];
         else     word = rd;         
 
         case (data_ctrl)
             3'b000: begin
                 // lb (load byte, sign extend)
-                data_out = {{24{word[8*byte_off+7]}}, word[8*byte_off +: 8]};
+                data_out = {{24{word[8*b_offset+7]}}, word[8*b_offset +: 8]};
             end
             3'b001: begin
                 // lh (load half word, sign extend)
-                data_out = {{16{word[8*byte_off+15]}}, word[8*byte_off+8 +: 8], word[8*byte_off +: 8]};
+                data_out = {{16{word[8*b_offset+15]}}, word[8*b_offset+8 +: 8], word[8*b_offset +: 8]};
             end
             3'b100: begin
                 // lbu (load byte, zero extend)
-                data_out = {24'b0, word[8*byte_off +: 8]};
+                data_out = {24'b0, word[8*b_offset +: 8]};
             end
             3'b101: begin
                 // lhu (load half word, zero extend)
-                data_out = {16'b0, word[8*byte_off+8 +: 8], word[8*byte_off +: 8]};
+                data_out = {16'b0, word[8*b_offset+8 +: 8], word[8*b_offset +: 8]};
             end
             default: begin
                 // lw (load word)
@@ -113,35 +115,35 @@ module cache #(
                 case (data_ctrl)
                     3'b000: begin
                         // sb (store byte)
-                        cache[index][8*byte_off +: 8] <= wd[7:0];
+                        cache[index][hit_match][8*b_offset +: 8] <= wd[7:0];
                     end
                     3'b001: begin
                         // sh (store half word)
-                        cache[index][8*byte_off+8 +: 8] <= wd[15:8];
-                        cache[index][8*byte_off +: 8]   <= wd[7:0];
+                        cache[index][hit_match][8*b_offset +: 16] <= wd[15:0];
                     end
                     default: begin
                         // sw (store word)
-                        cache[index][DATA_WIDTH-1:0] <= wd;
+                        cache[index][hit_match][DATA_WIDTH-1:0] <= wd;
                         //note: got rid of the 3'b010 instruction as it is redundant with the default case
                     end
                 endcase
             end
-            else
-                valid[index][replace] <= 1'b1;
-                cache[index][replace] <= {tag, rd};
+        end
+        else if(!hit) begin
+            cache[index][replace] <= {tag, rd};
+            valid[index][replace] <= 1'b1;
         end
 
         //LRU
         if (hit || !we) begin
-            for (int i = 0; i < WAYS; i++)
+            for (int i = 0; i < WAYS; i++) begin
                 if (age[index][i] < age[index][current_way])
                     age[index][i] <= age[index][i] + 1'b1;
+            end
             age[index][current_way] <= '0;
         end
-
-
     end
+    
 
 
 
