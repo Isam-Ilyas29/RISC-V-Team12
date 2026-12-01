@@ -68,7 +68,7 @@ module control_unit (
         mem_write = 1'b0;
         alu_ctrl = ADD;
         imm_src = 3'b000;
-        result_src = 2'b00;
+        result_src = 3'b000;
         data_ctrl = 3'b010;
 
         case (opcode)
@@ -127,7 +127,7 @@ module control_unit (
             LOAD: begin
                 reg_write  = 1'b1;
                 alu_src    = 1'b1;
-                result_src = 2'b01;
+                result_src = 3'b001;
 
                 case (funct3)
                     // lb
@@ -187,13 +187,13 @@ module control_unit (
             // Jump instructions (J=type)
             JAL: begin
                 imm_src = 3'b011;
-                result_src = 2'b10;
+                result_src = 3'b010;
                 reg_write = 1'b1;
                 pc_ctrl = PC_BRANCH;
             end
             JALR: begin
                 alu_src = 1'b1;
-                result_src = 2'b10;
+                result_src = 3'b010;
                 reg_write = funct3 == 3'b000;
                 if (funct3 == 3'b000) pc_ctrl = PC_JUMP;
             end
