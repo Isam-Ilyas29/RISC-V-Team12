@@ -123,6 +123,7 @@ module top #(
         .data_ctrl  (data_ctrl),
         .clk        (clk),
         .rd         (memory_data),
+        .mem_access ((mem_write || result_src == 3'b001) && !rst && !trigger_address),
         .data_out   (data_out),
         .D_a        (D_a),
         .D_wd       (D_wd),
