@@ -1,8 +1,7 @@
 module control_unit (
-    input logic       branch_taken,  // Zero flag
     input logic [6:0] opcode,
     input logic [2:0] funct3,
-    input logic       funct7,        // Only 1 bit is relevant in RV32i
+    input logic       funct7,  // Only 1 bit is relevant in RV32i
 
     output logic       reg_write,
     alu_src,
@@ -12,7 +11,8 @@ module control_unit (
     output logic [3:0] alu_ctrl,
     output logic [2:0] data_ctrl,    // 3 bits to reflect the 3 bits load and store utilise from funct3
     output logic [2:0] branch_ctrl,  // 3 bits because 6 branch types
-    output logic [1:0] pc_ctrl
+    output logic       branch,
+    output logic [1:0] pc_ctrl       // Where the PC goes if this instruction redirects it
 );
 
     // opcode values
@@ -68,8 +68,10 @@ module control_unit (
         mem_write = 1'b0;
         alu_ctrl = ADD;
         imm_src = 3'b000;
-        result_src = 2'b00;
+        result_src = 3'b00;
         data_ctrl = 3'b010;
+        branch_ctrl = BEQ;
+        branch = 1'b0;
 
         case (opcode)
             // ALU instructions (I type and R type respectively)
@@ -127,7 +129,7 @@ module control_unit (
             LOAD: begin
                 reg_write  = 1'b1;
                 alu_src    = 1'b1;
-                result_src = 2'b01;
+                result_src = 3'b01;
 
                 case (funct3)
                     // lb
@@ -165,7 +167,10 @@ module control_unit (
             BRANCH: begin
                 imm_src = 3'b001;
                 // 010 and 011 are undefined branches which is why we check against them
-                if (branch_taken && funct3 != 3'b010 && funct3 != 3'b011) pc_ctrl = PC_BRANCH;
+                if (funct3 != 3'b010 && funct3 != 3'b011) begin
+                    branch  = 1'b1;
+                    pc_ctrl = PC_BRANCH;
+                end
 
                 case (funct3)
                     // beq
@@ -187,13 +192,13 @@ module control_unit (
             // Jump instructions (J=type)
             JAL: begin
                 imm_src = 3'b011;
-                result_src = 2'b10;
+                result_src = 3'b10;
                 reg_write = 1'b1;
                 pc_ctrl = PC_BRANCH;
             end
             JALR: begin
                 alu_src = 1'b1;
-                result_src = 2'b10;
+                result_src = 3'b10;
                 reg_write = funct3 == 3'b000;
                 if (funct3 == 3'b000) pc_ctrl = PC_JUMP;
             end
