@@ -33,8 +33,8 @@ module top #(
     logic stall_f, stall_d, flush_d, flush_e;
 
     // Read-only button input, immediately above the 128 KiB data RAM.
-    assign trigger_address = alu_result == 32'h00020000;
-    assign read_data = trigger_address ? {{(DATA_WIDTH - 1) {1'b0}}, trigger} : memory_data;
+    assign trigger_address = ex_result_m == 32'h00020000;
+    assign read_data_m = trigger_address ? {{(DATA_WIDTH - 1) {1'b0}}, trigger} : memory_data;
 
     // Next PC: PC+4 / PCE+imm (branch, jal) / ALU result (jalr), decided in Execute
     program_counter pc_unit (

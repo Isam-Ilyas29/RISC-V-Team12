@@ -6,7 +6,7 @@ module program_counter #(
     input  logic               en,          // Low is equivalent to stall_f
     input  logic [        1:0] pc_ctrl,     // Decided in E
     input  logic [WIDTH-1 : 0] alu_result,  // jalr
-    input  logic [        1:0] pc_target,   // branch / jal (computed in E)
+    input  logic [WIDTH-1 : 0] pc_target,   // branch / jal (computed in E)
     output logic [WIDTH-1 : 0] pc,
     pc_plus_4
 );
@@ -19,9 +19,9 @@ module program_counter #(
         // Instruction memory stretches 0xBFC00000-0xBFC00FFF in the brief's memory map
         if (rst)
             pc <= 32'hBFC00000;
-        else begin
+        else if (en) begin
             case (pc_ctrl)
-                2'b00:   pc <= pc_increment;
+                2'b00:   pc <= pc_plus_4;
                 2'b01:   pc <= pc_target;
                 2'b10:   pc <= pc_jump;
                 default: pc <= pc_plus_4;

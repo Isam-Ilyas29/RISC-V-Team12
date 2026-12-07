@@ -22,9 +22,9 @@ module fd_register #(
             pc_d <= '0;
             pc_plus_4_d <= '0;
         end else if (en) begin
-            instr_f <= instr_d;
-            pc_f <= pc_d;
-            pc_plus_4_f <= pc_plus_4_d;
+            instr_d <= instr_f;
+            pc_d <= pc_f;
+            pc_plus_4_d <= pc_plus_4_f;
         end
     end
 
