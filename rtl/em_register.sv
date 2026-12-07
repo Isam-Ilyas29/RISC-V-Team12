@@ -2,24 +2,25 @@
 Execute -> Memory Read : Pipeline Register
 */
 
-module em_register (
-    input logic        reg_write_e,
-    input logic [ 2:0] result_src_e,
-    input logic        mem_write_e,
-    input logic [ 2:0] data_ctrl_e,
-    input logic [31:0] ex_result_e,
-    input logic [31:0] write_data_e,
-    input logic [ 4:0] rd_e,
-    input logic        clk,
-    input logic        rst,
+module em_register #(
+    DATA_WIDTH = 32
+) (
+    input logic                    reg_write_e,
+    input logic [             2:0] result_src_e,
+    input logic                    mem_write_e,
+    input logic [             2:0] data_ctrl_e,
+    input logic [DATA_WIDTH-1 : 0] ex_result_e,
+    input logic [DATA_WIDTH-1 : 0] write_data_e,
+    input logic [             4:0] rd_e,
+    input logic                    clk,
 
-    output logic        reg_write_m,
-    output logic [ 2:0] result_src_m,
-    output logic        mem_write_m,
-    output logic [ 2:0] data_ctrl_m,
-    output logic [31:0] ex_result_m,
-    output logic [31:0] write_data_m,
-    output logic [ 4:0] rd_m
+    output logic                    reg_write_m,
+    output logic [             2:0] result_src_m,
+    output logic                    mem_write_m,
+    output logic [             2:0] data_ctrl_m,
+    output logic [DATA_WIDTH-1 : 0] ex_result_m,
+    output logic [DATA_WIDTH-1 : 0] write_data_m,
+    output logic [             4:0] rd_m
 );
 
     always_ff @(posedge clk) begin
