@@ -65,6 +65,7 @@ module control_unit (
         reg_write = 1'b0;
         alu_src = 1'b0;
         pc_ctrl = PC_INCREMENT;
+        branch_ctrl = BEQ;
         mem_write = 1'b0;
         alu_ctrl = ADD;
         imm_src = 3'b000;
