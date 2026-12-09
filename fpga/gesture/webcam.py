@@ -15,13 +15,27 @@ MODEL = Path(__file__).with_name("gestures.npz")
 def features(roi, background):
     difference = cv2.absdiff(roi, background)
     mask = (difference > 30).astype(np.float32)
-    # scale 8x8 occupancy to 0..127 (signed int8)
+    # Each cell measures how much of it the hand covers. Full coverage is 127.
     small = cv2.resize(mask, (8, 8), interpolation=cv2.INTER_AREA)
     return np.rint(small * 127).astype(np.int32).ravel()
 
 
+EDGE_MODE = 0x45444745
+EDGE_MODEL = MODEL.with_name("gestures_edges.npz")
+
+
+def edges(pixels):
+    """Sobel X on coverage, with the same valid windows and rounding as firmware."""
+    grid = np.asarray(pixels, dtype=np.int32).reshape(8, 8)
+    # For each 3x3 window, subtract left from right and count the middle row twice.
+    horizontal = grid[:, 2:] - grid[:, :-2]
+    response = horizontal[:-2] + 2 * horizontal[1:-1] + horizontal[2:]
+    return (np.maximum(response, 0) // 4).ravel()
+
+
 def fit(samples):
-    # nearest centroid: argmin ||x - c||^2 == argmax (2*x*c - c*c)
+    # Squared distance includes the same frame term for every class. Dropping it
+    # leaves a score of twice the dot product minus the squared template length.
     centers = np.rint([np.mean(group, axis=0) for group in samples]).astype(np.int32)
     return centers, -(centers * centers).sum(axis=1)
 
@@ -65,22 +79,35 @@ def board():
                     process.terminate()
 
 
-def load_model(send=None):
-    with np.load(MODEL) as model:
+def upload_model(send, centers, bias):
+    if centers.shape == (3, 36):
+        if send(EDGE_MODE) != EDGE_MODE:
+            raise RuntimeError("Program the FPGA with the edge-classifier firmware.")
+    elif centers.shape != (3, 64):
+        raise ValueError("Expected three edge or coverage templates")
+    for center, offset in zip(centers, bias, strict=True):
+        send(offset)
+        for word in packed(center):
+            send(word)
+
+
+def load_model(send=None, baseline=False):
+    path = MODEL if baseline else EDGE_MODEL
+    if not path.exists():
+        raise FileNotFoundError(f"Train the classifier first to create {path.name}")
+    with np.load(path) as model:
         centers, bias = model["centers"], model["bias"]
     if send:
-        for center, offset in zip(centers, bias):
-            send(offset)
-            for word in packed(center):
-                send(word)
+        upload_model(send, centers, bias)
     return centers, bias
 
 
 def classify(pixels, centers, bias, send=None):
-    label = int(np.argmax(2 * (centers @ pixels) + bias))
+    vector = edges(pixels) if centers.shape[1] == 36 else pixels
+    label = int(np.argmax(2 * (centers @ vector) + bias))
     if send is None:
         return label
-    # first 15 writes ack; 16th returns the predicted class
+    # Send raw coverage so the FPGA computes its own features. The final word gets the class ID.
     for word in packed(pixels):
         received = send(word)
     if received != label:
@@ -88,11 +115,11 @@ def classify(pixels, centers, bias, send=None):
     return received
 
 
-def test_recording(path, send):
-    centers, bias = load_model(send)
+def test_recording(path, send, baseline=False):
+    centers, bias = load_model(send, baseline)
     correct = 0
     with np.load(path) as recording:
-        for pixels, expected in zip(recording["frames"], recording["labels"]):
+        for pixels, expected in zip(recording["frames"], recording["labels"], strict=True):
             actual = classify(pixels, centers, bias, send)
             correct += int(actual == expected)
             print(f"Held {LABELS[expected]}, board read {LABELS[actual]}", flush=True)
@@ -101,10 +128,10 @@ def test_recording(path, send):
     return total > 0 and correct == total
 
 
-def camera(mode, device, send=None, capture_path=None):
+def camera(mode, device, send=None, capture_path=None, baseline=False):
     samples = [[], [], []]
     if mode in ("preview", "board"):
-        centers, bias = load_model(send)
+        centers, bias = load_model(send, baseline)
     capture = cv2.VideoCapture(device, cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY)
     trials = []
     background = None
@@ -161,7 +188,11 @@ def camera(mode, device, send=None, capture_path=None):
                     continue
                 centers, bias = fit(samples)
                 np.savez(MODEL, centers=centers, bias=bias)
-                print("Saved", MODEL)
+                # Filter every training sample before averaging; clipping is nonlinear.
+                edge_groups = [[edges(frame) for frame in group] for group in samples]
+                centers, bias = fit(edge_groups)
+                np.savez(EDGE_MODEL, centers=centers, bias=bias)
+                print("Saved", MODEL, "and", EDGE_MODEL)
                 break
     finally:
         capture.release()
@@ -173,15 +204,16 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=["train", "record", "test-recording", "preview", "board"])
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--capture-path", type=Path, help=".npz file for record or test-recording")
+    parser.add_argument("--baseline", action="store_true", help="Use the coverage-only classifier")
     args = parser.parse_args()
     if args.mode in ("record", "test-recording") and args.capture_path is None:
         parser.error(f"{args.mode} needs --capture-path")
     if args.mode == "test-recording":
         with board() as send:
-            passed = test_recording(args.capture_path, send)
+            passed = test_recording(args.capture_path, send, args.baseline)
         sys.exit(0 if passed else 1)
     elif args.mode == "board":
         with board() as send:
-            camera(args.mode, args.device, send)
+            camera(args.mode, args.device, send, baseline=args.baseline)
     else:
-        camera(args.mode, args.device, capture_path=args.capture_path)
+        camera(args.mode, args.device, capture_path=args.capture_path, baseline=args.baseline)

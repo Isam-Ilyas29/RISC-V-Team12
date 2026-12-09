@@ -17,6 +17,7 @@ int main(int argc, char** argv) {
     tick();
     cpu.rst = 0;
 
+    // Hold the mailbox word steady while the firmware runs. A missing reply times out the test.
     auto send = [&](uint32_t word) {
         cpu.host_word = word;
         cpu.host_pending = 1;
@@ -35,8 +36,9 @@ int main(int argc, char** argv) {
         std::exit(1);
     };
 
-    if (argc == 2 && std::string(argv[1]) == "--filter") {
-        send(0x46494c54);
+    const std::string mode = argc == 2 ? argv[1] : "";
+    if (mode == "--mailbox" || mode == "--filter") {
+        if (mode == "--filter") send(0x46494c54);
         uint32_t word, expected;
         while (std::cin >> word >> expected) {
             uint32_t actual = send(word);
@@ -48,6 +50,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // The original coverage vectors contain 51 model words, then six frames with expected IDs.
     if (argc == 2) {
         uint32_t word, expected;
         for (int i = 0; i < 51; ++i) {
@@ -65,7 +68,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    // distinct centroids + biases to test signed argmax
+    // Each template uses a different byte lane. Sending the same pattern should return its class.
     for (int k = 0; k < 3; ++k) {
         send(-16 * (k + 1) * (k + 1));
         for (int i = 0; i < 16; ++i)
