@@ -1,6 +1,8 @@
 
 module top #(
-    parameter DATA_WIDTH = 32
+    parameter DATA_WIDTH = 32,
+    parameter INSTR_INIT_FILE = "program.hex",  // program, as bytes from 0xBFC00000
+    parameter DATA_INIT_FILE = "data.hex"       // initial data memory bytes ("" for none)
 ) (
     input  logic                  clk,
     input  logic                  rst,
@@ -26,15 +28,17 @@ module top #(
     logic [DATA_WIDTH-1:0] rf_rd1_d, rf_rd2_d, rd1_d, rd2_d, imm_ext_d;
     logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
     logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result_w, read_data_w, result_w;
-    logic [DATA_WIDTH-1:0] memory_data;
-    logic trigger_address;
+    logic [DATA_WIDTH-1:0] memory_data_w, load_data_w;
+    logic trigger_address, trigger_address_w;
     // Hazard unit
     logic [1:0] forward_a_e, forward_b_e;
     logic stall_f, stall_d, flush_d, flush_e;
 
     // Read-only button input, immediately above the 128 KiB data RAM.
+    // The button value goes through the M -> W register; the RAM's read data
+    // comes out of the RAM's own output register in W (see data_mem).
     assign trigger_address = ex_result_m == 32'h00020000;
-    assign read_data_m = trigger_address ? {{(DATA_WIDTH - 1) {1'b0}}, trigger} : memory_data;
+    assign read_data_m = {{(DATA_WIDTH - 1) {1'b0}}, trigger};
 
     // Next PC: PC+4 / PCE+imm (branch, jal) / ALU result (jalr), decided in Execute
     program_counter pc_unit (
@@ -51,7 +55,11 @@ module top #(
     assign pc_target_e = pc_e + imm_ext_e;
 
     // FETCH -------------------------------------------------------------------------------------------------
-    instr_mem imem (
+    // 4 KiB: 0xBFC00000-0xBFC00FFF in the memory map
+    instr_mem #(
+        .ADDRESS_WIDTH(12),
+        .INIT_FILE    (INSTR_INIT_FILE)
+    ) imem (
         .a (pc_f),
         .rd(instr_f)
     );
@@ -207,16 +215,21 @@ module top #(
     );
 
     // MEMORY -------------------------------------------------------------------------------------------------
+    // Block RAM: the address is sampled at the end of M, and the read data
+    // comes out in W, in step with the M -> W register.
     data_mem #(
-        .ADDRESS_WIDTH(17)
+        .ADDRESS_WIDTH(17),
+        .INIT_FILE    (DATA_INIT_FILE)
     ) dmem (
         .a        (ex_result_m),
         .wd       (write_data_m),
         .we       (mem_write_m && !rst && !trigger_address),
         .data_ctrl(data_ctrl_m),
         .clk      (clk),
-        .rd       (memory_data)
+        .rd       (memory_data_w)
     );
+
+    always_ff @(posedge clk) trigger_address_w <= trigger_address;
 
     mw_register mw_reg (
         .clk         (clk),
@@ -233,7 +246,8 @@ module top #(
     );
 
     // WRITEBACK -------------------------------------------------------------------------------------------------
-    assign result_w = (result_src_w == 3'b001) ? read_data_w : ex_result_w;
+    assign load_data_w = trigger_address_w ? read_data_w : memory_data_w;
+    assign result_w = (result_src_w == 3'b001) ? load_data_w : ex_result_w;
 
     always_comb begin  // Can potentially make a mux4 
         case (result_src_e)

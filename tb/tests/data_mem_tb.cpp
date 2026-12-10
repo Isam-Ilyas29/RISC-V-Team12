@@ -18,11 +18,14 @@ protected:
         top->wd = 0;
     }
 
+    // The memory reads on the rising edge, so run one full clock cycle.
     uint32_t read(unsigned address, unsigned mode = 0b010)
     {
         top->a = address;
         top->data_ctrl = mode;
         sample();
+        clock(1);
+        clock(0);
         return top->rd;
     }
 
@@ -35,8 +38,9 @@ protected:
         top->we = 1;
         sample();
         clock(1);
+        clock(0);  // The write happened on the rising edge.
         top->we = 0;
-        clock(0);
+        sample();
     }
 };
 
@@ -52,20 +56,19 @@ TEST_F(Memory, PreloadAndLittleEndianRead)
 TEST_F(Memory, WriteEnableAndClockEdges)
 {
     WAVE_EXPECT_EQ(read(0), 0x12345678u);
-    top->we = 1;
     top->wd = 0xa5c39e17u;
-    sample();
-    WAVE_EXPECT_EQ(top->rd, 0x12345678u);
-    clock(1);
-    WAVE_EXPECT_EQ(top->rd, 0xa5c39e17u);
-    top->wd = 0;
-    sample();
-    WAVE_EXPECT_EQ(top->rd, 0xa5c39e17u);
+    clock(1);  // A rising edge without write enable does not write.
     clock(0);
-    WAVE_EXPECT_EQ(top->rd, 0xa5c39e17u);
+    WAVE_EXPECT_EQ(read(0), 0x12345678u);
+
+    top->we = 1;
+    sample();
+    WAVE_EXPECT_EQ(top->rd, 0x12345678u) << "nothing changes before a rising edge";
+    clock(1);  // A rising edge with write enable writes.
     top->we = 0;
-    clock(1);
-    WAVE_EXPECT_EQ(top->rd, 0xa5c39e17u);
+    clock(0);
+    WAVE_EXPECT_EQ(top->rd, 0x12345678u) << "read data is from before the write";
+    WAVE_EXPECT_EQ(read(0), 0xa5c39e17u);
 }
 
 // Check separate memory locations, the last word and low-address-bit aliasing.
@@ -122,4 +125,18 @@ TEST_F(Memory, PartialStores)
     // SH at byte 2 stores the low sixteen bits.
     write(2, 0x1234beefu, 0b001);
     WAVE_EXPECT_EQ(read(0), 0xbeefaa11u);
+}
+
+// A word or halfword that is not aligned spans two rows of the byte banks.
+TEST_F(Memory, UnalignedAccessCrossesWords)
+{
+    write(4, 0x44332211u);
+    write(8, 0x88776655u);
+    write(6, 0xddccbbaau);  // Bytes 6..9
+    WAVE_EXPECT_EQ(read(4), 0xbbaa2211u);
+    WAVE_EXPECT_EQ(read(8), 0x8877ddccu);
+    WAVE_EXPECT_EQ(read(6), 0xddccbbaau);
+    write(7, 0x0000eeffu, 0b001);  // SH to bytes 7..8
+    WAVE_EXPECT_EQ(read(7, 0b101), 0xeeffu);
+    WAVE_EXPECT_EQ(read(5), 0xeeffaa22u);  // Bytes 5..8
 }

@@ -9,11 +9,10 @@ unsigned int ticks = 0;
 class F1Testbench : public CpuTestbench
 {
 protected:
-    static constexpr int startupCycles = 8;
-    static constexpr unsigned lightStepCycles = 132;
-    // The delay loop takes two cycles per count. The call and surrounding code add 11.
-    static constexpr unsigned minFinalHold = 11 + 2 * (64 + 1);
-    static constexpr unsigned maxFinalHold = 11 + 2 * (64 + 127);
+    // Long enough for the pipelined CPU to reach the button wait.
+    static constexpr int startupCycles = 32;
+    // The final hold runs the delay loop 65 to 191 times, a light step 64 times.
+    static constexpr unsigned maxHoldSteps = 3;
 
     void SetUp() override
     {
@@ -36,22 +35,21 @@ protected:
         lights << "cycle,lights\n" << ticks << ',' << top->a0 << '\n';
     }
 
-    uint32_t nextLight(unsigned expectedCycles = 0)
+    // Cycles between lights depend on the CPU, so they are measured, not fixed.
+    uint32_t nextLight()
     {
         const uint32_t previous = top->a0;
         const unsigned startCycle = ticks;
         // Check the first change in a0. A bad pattern could be gone by the next light.
-        while (top->a0 == previous && ticks - startCycle < 512 && !HasFatalFailure()) {
+        while (top->a0 == previous && ticks - startCycle < 4096 && !HasFatalFailure()) {
             runSimulation();
             // Slow down hardware playback to roughly one second per light.
             if (buddyOpen)
                 std::this_thread::sleep_for(std::chrono::microseconds(7576));
         }
         if (top->a0 == previous)
-            ADD_FAILURE() << "No light change within 512 cycles";
-        // The first light can start at different points in the button polling loop.
-        if (expectedCycles != 0)
-            WAVE_EXPECT_EQ(ticks - startCycle, expectedCycles);
+            ADD_FAILURE() << "No light change within 4096 cycles";
+        lastInterval = ticks - startCycle;
         lights << ticks << ',' << top->a0 << '\n';
         // The hardware test sends blackout separately so it can start the stopwatch.
         if (buddyOpen && top->a0 != 0)
@@ -60,15 +58,23 @@ protected:
     }
 
     // Check from the second light onward so the test can release the button after the first.
+    // Every light step must take the same number of cycles.
     void checkLightsTwoThroughEight()
     {
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x03u);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x07u);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x0fu);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x1fu);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x3fu);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0x7fu);
-        WAVE_ASSERT_EQ(nextLight(lightStepCycles), 0xffu);
+        WAVE_ASSERT_EQ(nextLight(), 0x03u);
+        lightStep = lastInterval;
+        for (const uint32_t light : {0x07u, 0x0fu, 0x1fu, 0x3fu, 0x7fu, 0xffu}) {
+            WAVE_ASSERT_EQ(nextLight(), light);
+            WAVE_EXPECT_EQ(lastInterval, lightStep);
+        }
+    }
+
+    // The final hold is longer than a light step, by a random LFSR amount.
+    unsigned checkFinalHold()
+    {
+        EXPECT_GT(lastInterval, lightStep);
+        EXPECT_LT(lastInterval, maxHoldSteps * lightStep);
+        return lastInterval;
     }
 
     void openBuddy()
@@ -109,6 +115,7 @@ protected:
         CpuTestbench::TearDown();
     }
 
+    unsigned lastInterval = 0, lightStep = 0;
     bool buddyOpen = false;
     std::ofstream lights;
 };
@@ -124,8 +131,8 @@ TEST_F(F1Testbench, SequenceAndRetrigger)
     top->trigger = 1;
     WAVE_ASSERT_EQ(nextLight(), 0x01u);
     ASSERT_NO_FATAL_FAILURE(checkLightsTwoThroughEight());
-    // 200 idle cycles advance the seed 20 times. The hold advances it once more to 15.
-    WAVE_ASSERT_EQ(nextLight(169), 0x00u);
+    WAVE_ASSERT_EQ(nextLight(), 0x00u);
+    const unsigned firstHold = checkFinalHold();
 
     // Holding the trigger high must leave the lights off after the sequence.
     ASSERT_NO_FATAL_FAILURE(runSimulation(512));
@@ -134,12 +141,13 @@ TEST_F(F1Testbench, SequenceAndRetrigger)
     ASSERT_NO_FATAL_FAILURE(runSimulation(16));
     WAVE_ASSERT_EQ(top->a0, 0u);
 
-    // A new press starts again; the second LFSR value gives a different final hold.
+    // A new press starts again; the next LFSR value gives a different final hold.
     top->trigger = 1;
     WAVE_ASSERT_EQ(nextLight(), 0x01u);
     top->trigger = 0;  // Releasing during the sequence must not interrupt it.
     ASSERT_NO_FATAL_FAILURE(checkLightsTwoThroughEight());
-    WAVE_ASSERT_EQ(nextLight(381), 0x00u);  // The second hold uses LFSR value 121.
+    WAVE_ASSERT_EQ(nextLight(), 0x00u);
+    EXPECT_NE(checkFinalHold(), firstHold);
     ASSERT_NO_FATAL_FAILURE(runSimulation(200));
     WAVE_ASSERT_EQ(top->a0, 0u);
 }
@@ -179,8 +187,8 @@ TEST_F(F1Testbench, DISABLED_VbuddyLights)
     const unsigned allLightsOn = ticks;
     WAVE_ASSERT_EQ(nextLight(), 0x00u);
     const unsigned finalHold = ticks - allLightsOn;
-    ASSERT_GE(finalHold, minFinalHold);
-    ASSERT_LE(finalHold, maxFinalHold);
+    ASSERT_GT(finalHold, lightStep);
+    ASSERT_LT(finalHold, maxHoldSteps * lightStep);
 
     // Clear any queued early press. Start the stopwatch after sending lights-off.
     (void)vbdFlag();

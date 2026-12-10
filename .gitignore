@@ -11,3 +11,9 @@ a.bin
 tb/test_out/
 tb/program.hex
 tb/data.hex
+
+# Vivado project, reports and bitstream
+fpga/build/
+*.jou
+*.log
+.Xil/
