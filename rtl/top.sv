@@ -19,16 +19,16 @@ module top #(
     // Control
     logic reg_write_d, alu_src_d, mem_write_d, branch_d;
     logic reg_write_e, alu_src_e, mem_write_e, branch_e, branch_taken_e, pc_src_e;
-    logic reg_write_m, mem_write_m, reg_write_w;
+    logic reg_write_m, mem_write_m, mem_write1_m, mem_write2_m, reg_write_w, access_m;
     logic [1:0] pc_ctrl_d, pc_ctrl_e, pc_sel_e;
     logic [2:0] imm_src_d, result_src_d, data_ctrl_d, branch_ctrl_d;
-    logic [2:0] result_src_e, data_ctrl_e, branch_ctrl_e, result_src_m, data_ctrl_m, result_src_w;
+    logic [2:0] result_src_e, data_ctrl_e, branch_ctrl_e, result_src_m, data_ctrl_m, data_ctrl1_m, data_ctrl2_m, result_src_w;
     logic [3:0] alu_ctrl_d, alu_ctrl_e;
     // Datapath
     logic [DATA_WIDTH-1:0] rf_rd1_d, rf_rd2_d, rd1_d, rd2_d, imm_ext_d;
     logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
-    logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result_w, read_data_w, result_w;
-    logic [DATA_WIDTH-1:0] memory_data_w, load_data_w;
+    logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result1_m, write_data1_m, ex_result2_m, write_data2_m, ex_result_w, read_data_w, result_w;
+    logic [DATA_WIDTH-1:0] memory_data_w, memory_data1_w, memory_data2_w, load_data_w;
     logic trigger_address, trigger_address_w;
     // Hazard unit
     logic [1:0] forward_a_e, forward_b_e;
@@ -217,17 +217,52 @@ module top #(
     // MEMORY -------------------------------------------------------------------------------------------------
     // Block RAM: the address is sampled at the end of M, and the read data
     // comes out in W, in step with the M -> W register.
+
+    //4 way associative write through cache, with 2 stages
     data_mem #(
         .ADDRESS_WIDTH(17),
         .INIT_FILE    (DATA_INIT_FILE)
     ) dmem (
-        .a        (ex_result_m),
-        .wd       (write_data_m),
-        .we       (mem_write_m && !rst && !trigger_address),
-        .data_ctrl(data_ctrl_m),
+        .a        (ex_result2_m),
+        .wd       (write_data2_m),
+        .we       (mem_write2_m),
+        .data_ctrl(data_ctrl2_m),
         .clk      (clk),
-        .rd       (memory_data_w)
+        .rd       (memory_data2_w)
     );
+
+        cache l_one (
+        .a          (ex_result_m),
+        .wd         (write_data_m),
+        .we         (mem_write_m && !rst && !trigger_address),
+        .data_ctrl  (data_ctrl_m),
+        .clk        (clk),
+        .rd         (memory_data1_w),
+        .mem_access ((mem_write || result_src == 3'b001) && !rst && !trigger_address),
+        .data_out   (memory_data_w),
+        .D_a        (ex_result1_m),
+        .D_wd       (write_data1_m),
+        .D_we       (mem_write1_m),
+        .D_data_ctrl(data_ctrl1_m),
+        .D_access   (access_m)
+    );
+
+    cache #(.SET_LENGTH(4), .TAG_LENGTH(26)) l_two (
+        .a          (ex_result1_m),
+        .wd         (write_data1_m),
+        .we         (mem_write1_m),
+        .data_ctrl  (data_ctrl1_m),
+        .clk        (clk),
+        .rd         (memory_data2_w),
+        .mem_access (access_m),
+        .data_out   (memory_data1_w),
+        .D_a        (ex_result2_m),
+        .D_wd       (write_data2_m),
+        .D_we       (mem_write2_m),
+        .D_data_ctrl(data_ctrl2_m),
+        .D_access   ()
+    );
+
 
     always_ff @(posedge clk) trigger_address_w <= trigger_address;
 
