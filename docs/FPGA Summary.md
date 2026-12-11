@@ -79,7 +79,7 @@ For the FPGA, the data memory works on the rising edge. Its output register take
 
 ### 2.4 Superscalar CPU
 
-The superscalar fetches two instructions at a time and has two stages:
+This CPU incorporates pipelining with a superscalar and branch prediction; it fetches two instructions at a time and has two stages:
 
 1. **Issue:** fetch two instructions, decode both and decide whether they can run together.
 2. **Execute:** read the registers, use the ALU and data memory, then write back.
@@ -112,7 +112,7 @@ Otherwise, the first instruction runs alone.
 
 ### 2.5 Superscalar with Cache
 
-This is the superscalar from section 2.4 with a data cache added. It has the same two stages, lanes, files and branch prediction. Two details change:
+This is the CPU from section 2.4 with a data cache added. It has the same two stages, lanes, files and branch prediction. Two details change:
 
 | | Superscalar | Superscalar with cache |
 |---|---|---|
