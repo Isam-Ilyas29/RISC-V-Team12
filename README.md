@@ -1,7 +1,9 @@
 <a id="readme-top"></a>
 
+# Table of Contents
+
 <details>
-  <summary>Table of Contents</summary>
+  <summary>Contents</summary>
   <ol>
     <li>
       <a href="#Introduction">Introduction</a>
@@ -25,10 +27,10 @@
 ### Individual Statements
 | Name     | CID         | Username | Statement |   
 | -------- | ----------- | -------- | --------- |
-| Arjun Dangui    | 02557376    |  arjundanguigit        |           |
-| Phalgun Deevanapalli |      | PhalgunDeevanapalli| |
-| Isam Ilyas |     | Isam-Ilyas29 | |
-| Yusen ...    |     | NXGYun | |
+| Arjun Dangui    | 02557376    |  arjundanguigit        |     [Statement]    |
+| Phalgun Deevanapalli |      | PhalgunDeevanapalli| [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Phalgun_Deepanavalli.md) |
+| Isam Ilyas |     | Isam-Ilyas29 | [Statement] |
+| Yusen ...    |     | NXGYun | [Statement] |
 
 
 # Top Level 
