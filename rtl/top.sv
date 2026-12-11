@@ -1,354 +1,364 @@
+// Five-stage dual-issue CPU with an instruction cache and L1 + L2 data caches.
+`ifndef ISSUE_PACKAGE_COMPILED
+`include "issue_types.svh"
+`endif
 
 module top #(
-    parameter DATA_WIDTH      = 32,
-    parameter INSTR_INIT_FILE = "program.hex",  // program, as bytes from 0xBFC00000
-    parameter DATA_INIT_FILE  = "data.hex"      // initial data memory bytes ("" for none)
+    parameter bit GESTURE_IO = 0,
+    parameter RAM_BITS = 17,
+    parameter RAM_INIT = "data.hex",
+    parameter INSTR_INIT_FILE = "program.hex"
 ) (
-    input  logic                  clk,
-    input  logic                  rst,
-    input  logic                  trigger,
-    output logic [DATA_WIDTH-1:0] a0
+    input  logic        clk, rst, trigger,
+    output logic [31:0] a0, issue_pc,
+    output logic [1:0]  issue_count,  // instructions completed this cycle
+    input  logic        host_pending,
+    input  logic [31:0] host_word,
+    output logic        host_reply,
+    output logic [31:0] reply_word
 );
-    // Signals -------------------------------------------------------------------------------------------------
+    import issue_types::*;
 
-    // PC
-    logic [DATA_WIDTH-1:0] pc_f, pc_plus_4_f, pc_d, pc_plus_4_d, pc_e, pc_plus_4_e, pc_target_e;
-    // Instruction
-    logic [31:0] instr_f, instr_d;
-    logic [31:0] imem_a;
-    logic [3:0][31:0] imem_line;
-    logic icache_stall;
-    logic [4:0] rs1_d, rs2_d, rd_d, rs1_e, rs2_e, rd_e, rd_m, rd_w;
-    // Control
-    logic reg_write_d, alu_src_d, mem_write_d, branch_d;
-    logic reg_write_e, alu_src_e, mem_write_e, branch_e, branch_taken_e, pc_src_e;
-    logic reg_write_m, mem_write_m, mem_write1_m, mem_write2_m, reg_write_w, access_m;
-    logic [1:0] pc_ctrl_d, pc_ctrl_e, pc_sel_e;
-    logic [2:0] imm_src_d, result_src_d, data_ctrl_d, branch_ctrl_d;
-    logic [2:0]
-        result_src_e, data_ctrl_e, branch_ctrl_e, result_src_m, data_ctrl_m, data_ctrl1_m, data_ctrl2_m, result_src_w;
-    logic [3:0] alu_ctrl_d, alu_ctrl_e;
-    // Datapath
-    logic [DATA_WIDTH-1:0] rf_rd1_d, rf_rd2_d, rd1_d, rd2_d, imm_ext_d;
-    logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
-    logic [DATA_WIDTH-1:0]
-        ex_result_m,
-        write_data_m,
-        read_data_m,
-        ex_result1_m,
-        write_data1_m,
-        ex_result2_m,
-        write_data2_m,
-        ex_result_w,
-        read_data_w,
-        result_w;
-    logic [DATA_WIDTH-1:0] memory_data_m, memory_data1_m, memory_data2_m, memory_data_w, load_data_w;
-    logic trigger_address, trigger_address_w;
-    // Hazard unit
-    logic [1:0] forward_a_e, forward_b_e;
-    logic stall_f, stall_d, flush_d, flush_e;
-
-    // Read-only button input, immediately above the 128 KiB data RAM.
-    // The button value goes through the M -> W register; the RAM's read data
-    // comes out of the RAM's own output register in W (see data_mem).
-    assign trigger_address = ex_result_m == 32'h00020000;
-    assign read_data_m = {{(DATA_WIDTH - 1) {1'b0}}, trigger};
-
-    // Next PC: PC+4 / PCE+imm (branch, jal) / ALU result (jalr), decided in Execute
-    program_counter pc_unit (
-        .clk       (clk),
-        .rst       (rst),
-        .en        (!stall_f),
-        .pc_ctrl   (pc_sel_e),
-        .pc_target (pc_target_e),
-        .alu_result(alu_result_e),
-        .pc        (pc_f),
-        .pc_plus_4 (pc_plus_4_f)
-    );
-
-    assign pc_target_e = pc_e + imm_ext_e;
+    // Hazard signals
+    logic mem_stall;         // a load in M is waiting for data memory: every stage holds
+    logic load_use, issue0, issue1, split_d, redirect_e;
+    completion_t result0_e;  // lane 0 result, including the redirect target
+    logic [2:0] forward_e [4];
 
     // FETCH -------------------------------------------------------------------------------------------------
-    // 4 KiB: 0xBFC00000-0xBFC00FFF in the memory map
-    instr_mem #(
-        .ADDRESS_WIDTH(12),
-        .INIT_FILE    (INSTR_INIT_FILE)
-    ) imem (
-        .a       (imem_a),
-        .rd      (),
+    logic [31:0] pc_f, next_pc_f, word0_f, word1_f, imem_a, target0_f, target1_f;
+    logic [3:0][31:0] imem_line;
+    logic icache_stall, next_valid_f, taken0_f, taken1_f, take_two_f;
+
+    instr_mem #(.ADDRESS_WIDTH(12), .INIT_FILE(INSTR_INIT_FILE)) imem (
+        .a(imem_a),
+        .rd(),
+        .rd_next(),
         .rd_block(imem_line)
     );
 
     instruction_cache icache (
-        .clk  (clk),
-        .rst  (rst),
-        .addr (pc_f),
-        .out  (instr_f),
+        .clk(clk),
+        .rst(rst),
+        .addr(pc_f),
+        .out(word0_f),
         .stall(icache_stall),
-        .rd   (imem_line),
-        .a    (imem_a)
+        .out_next(word1_f),
+        .next_valid(next_valid_f),
+        .rd(imem_line),
+        .a(imem_a)
     );
 
-    fd_register fd_reg (
-        .clk        (clk),
-        .en         (!stall_d),
-        .clr        (flush_d || rst),
-        .instr_f    (instr_f),
-        .pc_f       (pc_f),
-        .pc_plus_4_f(pc_plus_4_f),
-        .instr_d    (instr_d),
-        .pc_d       (pc_d),
-        .pc_plus_4_d(pc_plus_4_d)
-    );
+    branch_predict predict0 (.pc(pc_f),         .instr(word0_f), .taken(taken0_f), .target(target0_f));
+    branch_predict predict1 (.pc(pc_f + 32'd4), .instr(word1_f), .taken(taken1_f), .target(target1_f));
+
+    // Only one instruction fits if Decode kept one. A pair must be in one cache line,
+    // and nothing is fetched after a branch that is predicted taken.
+    assign take_two_f = !split_d && next_valid_f && !taken0_f;
+
+    always_comb begin
+        if (icache_stall)                next_pc_f = pc_f;
+        else if (taken0_f)               next_pc_f = target0_f;
+        else if (take_two_f && taken1_f) next_pc_f = target1_f;
+        else                             next_pc_f = pc_f + (take_two_f ? 32'd8 : 32'd4);
+    end
+
+    // F -> D
+    logic [31:0] pc0_d, pc1_d, instr0_d, instr1_d;
+    logic valid0_d, valid1_d;
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            pc_f     <= 32'hBFC00000;
+            valid0_d <= 1'b0;
+            valid1_d <= 1'b0;
+        end else if (!mem_stall) begin
+            if (redirect_e) begin
+                pc_f     <= result0_e.target;
+                valid0_d <= 1'b0;
+                valid1_d <= 1'b0;
+            end else if (!load_use) begin
+                pc_f <= next_pc_f;
+                if (split_d) begin
+                    // second did not issue: move it to the first slot and refill behind it
+                    pc0_d    <= pc1_d;
+                    instr0_d <= instr1_d;
+                    valid0_d <= 1'b1;
+                    pc1_d    <= pc_f;
+                    instr1_d <= word0_f;
+                    valid1_d <= !icache_stall;
+                end else begin
+                    pc0_d    <= pc_f;
+                    instr0_d <= word0_f;
+                    valid0_d <= !icache_stall;
+                    pc1_d    <= pc_f + 32'd4;
+                    instr1_d <= word1_f;
+                    valid1_d <= take_two_f;
+                end
+            end
+        end
+    end
 
     // DECODE -------------------------------------------------------------------------------------------------
-    assign rs1_d = instr_d[19:15];
-    assign rs2_d = instr_d[24:20];
-    assign rd_d  = instr_d[11:7];
+    instruction_t first_d, second_d;
+    logic [4:0]  rs_d [4];
+    logic [31:0] rdata_d [4];
 
-    control_unit cu (
-        .opcode     (instr_d[6:0]),
-        .funct3     (instr_d[14:12]),
-        .funct7     (instr_d[30]),
-        .reg_write  (reg_write_d),
-        .alu_src    (alu_src_d),
-        .mem_write  (mem_write_d),
-        .imm_src    (imm_src_d),
-        .result_src (result_src_d),
-        .alu_ctrl   (alu_ctrl_d),
-        .data_ctrl  (data_ctrl_d),
-        .branch_ctrl(branch_ctrl_d),
-        .branch     (branch_d),
-        .pc_ctrl    (pc_ctrl_d)
-    );
+    issue_decode decode0 (.pc(pc0_d), .instr(instr0_d), .op(first_d));
+    issue_decode decode1 (.pc(pc1_d), .instr(instr1_d), .op(second_d));
 
-    reg_file rf (
+    assign rs_d[0] = first_d.rs1;
+    assign rs_d[1] = first_d.rs2;
+    assign rs_d[2] = second_d.rs1;
+    assign rs_d[3] = second_d.rs2;
+
+    assign split_d = issue0 && valid1_d && !issue1;
+
+    // Writeback signals
+    logic valid0_w, valid1_w;
+    logic [4:0]  rd0_w, rd1_w;
+    logic [31:0] result0_w, result1_w, pc_w;
+
+    reg_file_dual rf (
         .clk(clk),
-        .we3(reg_write_w && !rst),
-        .ad1(rs1_d),
-        .ad2(rs2_d),
-        .ad3(rd_w),
-        .wd3(result_w),
-        .a0 (a0),
-        .rd1(rf_rd1_d),
-        .rd2(rf_rd2_d)
+        .we0(valid0_w && !rst),
+        .we1(valid1_w && !rst),
+        .rd0(rd0_w),
+        .rd1(rd1_w),
+        .wd0(result0_w),
+        .wd1(result1_w),
+        .rs(rs_d),
+        .rdata(rdata_d),
+        .a0(a0)
     );
 
-    assign rd1_d = (reg_write_w && rd_w != 0 && rd_w == rs1_d) ? result_w : rf_rd1_d;
-    assign rd2_d = (reg_write_w && rd_w != 0 && rd_w == rs2_d) ? result_w : rf_rd2_d;
+    // D -> E
+    instruction_t lane0_e, lane1_e;
+    logic valid0_e, valid1_e;
+    logic [31:0] rdata_e [4];
 
-    sign_extend ext (
-        .imm    (instr_d[31:7]),
-        .imm_src(imm_src_d),
-        .imm_op (imm_ext_d)
-    );
-
-    de_register de_reg (
-        .clk          (clk),
-        .clr          (flush_e || rst),
-        .reg_write_d  (reg_write_d),
-        .result_src_d (result_src_d),
-        .mem_write_d  (mem_write_d),
-        .alu_ctrl_d   (alu_ctrl_d),
-        .alu_src_d    (alu_src_d),
-        .data_ctrl_d  (data_ctrl_d),
-        .branch_ctrl_d(branch_ctrl_d),
-        .branch_d     (branch_d),
-        .pc_ctrl_d    (pc_ctrl_d),
-        .rd1_d        (rd1_d),
-        .rd2_d        (rd2_d),
-        .pc_d         (pc_d),
-        .pc_plus_4_d  (pc_plus_4_d),
-        .imm_ext_d    (imm_ext_d),
-        .rs1_d        (rs1_d),
-        .rs2_d        (rs2_d),
-        .rd_d         (rd_d),
-        .reg_write_e  (reg_write_e),
-        .result_src_e (result_src_e),
-        .mem_write_e  (mem_write_e),
-        .alu_ctrl_e   (alu_ctrl_e),
-        .alu_src_e    (alu_src_e),
-        .data_ctrl_e  (data_ctrl_e),
-        .branch_ctrl_e(branch_ctrl_e),
-        .branch_e     (branch_e),
-        .pc_ctrl_e    (pc_ctrl_e),
-        .rd1_e        (rd1_e),
-        .rd2_e        (rd2_e),
-        .pc_e         (pc_e),
-        .pc_plus_4_e  (pc_plus_4_e),
-        .imm_ext_e    (imm_ext_e),
-        .rs1_e        (rs1_e),
-        .rs2_e        (rs2_e),
-        .rd_e         (rd_e)
-    );
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            valid0_e <= 1'b0;
+            valid1_e <= 1'b0;
+        end else if (!mem_stall) begin
+            valid0_e <= issue0 && !redirect_e;
+            valid1_e <= issue1 && !redirect_e;
+            lane0_e  <= first_d;
+            lane1_e  <= second_d;
+            rdata_e  <= rdata_d;
+        end
+    end
 
     // EXECUTE -------------------------------------------------------------------------------------------------
+    logic valid0_m, valid1_m;
+    logic [31:0] result1_m;
+    completion_t result0_m;
+    logic [31:0] src_e [4];
+    logic [31:0] operand_b1_e, result1_e;
+
     always_comb begin
-        case (forward_a_e)
-            2'b10:   src_a_e = ex_result_m;
-            2'b01:   src_a_e = result_w;
-            default: src_a_e = rd1_e;
-        endcase
-        case (forward_b_e)
-            2'b10:   write_data_e = ex_result_m;
-            2'b01:   write_data_e = result_w;
-            default: write_data_e = rd2_e;
-        endcase
+        for (int i = 0; i < 4; i++) begin
+            case (forward_e[i])
+                3'd1:    src_e[i] = result0_m.value;
+                3'd2:    src_e[i] = result1_m;
+                3'd3:    src_e[i] = result0_w;
+                3'd4:    src_e[i] = result1_w;
+                default: src_e[i] = rdata_e[i];
+            endcase
+        end
     end
 
-    branch_unit bu (
-        .rs1_data    (src_a_e),
-        .rs2_data    (write_data_e),
-        .branch_ctrl (branch_ctrl_e),
-        .branch_taken(branch_taken_e)
+    // Lane 0: any instruction. Also checks the branch prediction.
+    issue_lane execute0 (
+        .op(lane0_e),
+        .src1(src_e[0]),
+        .src2(src_e[1]),
+        .result(result0_e)
     );
 
-    assign pc_sel_e = (branch_e && !branch_taken_e) ? 2'b00 : pc_ctrl_e;
-    assign pc_src_e = pc_sel_e != 2'b00;
-
-    mux src_b_mux (
-        .in0(write_data_e),
-        .in1(imm_ext_e),
-        .sel(alu_src_e),
-        .out(src_b_e)
+    // Lane 1: ALU instructions only
+    assign operand_b1_e = lane1_e.alu_src ? lane1_e.immediate : src_e[3];
+    alu execute1 (
+        .alu1(src_e[2]),
+        .alu2(operand_b1_e),
+        .alu_ctrl(lane1_e.alu_ctrl),
+        .alu_out(result1_e),
+        .eq()
     );
 
-    alu alu_unit (
-        .alu1    (src_a_e),
-        .alu2    (src_b_e),
-        .alu_ctrl(alu_ctrl_e),
-        .alu_out (alu_result_e),
-        .eq      ()               // unused: branch_unit does the comparisons
-    );
+    assign redirect_e = valid0_e && result0_e.redirect;
 
-    em_register em_reg (
-        .clk         (clk),
-        .reg_write_e (reg_write_e),
-        .result_src_e(result_src_e),
-        .mem_write_e (mem_write_e),
-        .data_ctrl_e (data_ctrl_e),
-        .ex_result_e (ex_result_e),
-        .write_data_e(write_data_e),
-        .rd_e        (rd_e),
-        .reg_write_m (reg_write_m),
-        .result_src_m(result_src_m),
-        .mem_write_m (mem_write_m),
-        .data_ctrl_m (data_ctrl_m),
-        .ex_result_m (ex_result_m),
-        .write_data_m(write_data_m),
-        .rd_m        (rd_m)
-    );
+    // E -> M
+    instruction_t lane0_m;
+    logic [4:0] rd1_m;
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            valid0_m <= 1'b0;
+            valid1_m <= 1'b0;
+        end else if (!mem_stall) begin
+            valid0_m  <= valid0_e;
+            valid1_m  <= valid1_e && !redirect_e;  // lane 1 is younger than the branch in lane 0
+            lane0_m   <= lane0_e;
+            result0_m <= result0_e;
+            rd1_m     <= lane1_e.rd;
+            result1_m <= result1_e;
+        end
+    end
 
     // MEMORY -------------------------------------------------------------------------------------------------
-    // Block RAM on the falling edge, so a cache miss gets its data within M
+    logic [31:0] address_m, memory_data, cache_data, load_value_m, writeback0_m;
+    logic button_selected, ai_selected, filter_selected, host_selected, memory_selected;
+    logic store_enable, load_enable, crosses_word, cache_access, memory_ready, flush;
+    logic [31:0] score, filtered_pixel;
 
-    //4 way associative write through cache, with 2 stages
-    data_mem #(
-        .ADDRESS_WIDTH(17),
-        .INIT_FILE    (DATA_INIT_FILE),
-        .FALLING_EDGE (1)
-    ) dmem (
-        .a        (ex_result2_m),
-        .wd       (write_data2_m),
-        .we       (mem_write2_m),
-        .data_ctrl(data_ctrl2_m),
-        .clk      (clk),
-        .rd       (memory_data2_m)
-    );
+    assign address_m       = result0_m.address;
+    assign button_selected = address_m == 32'h00020000;
+    assign ai_selected     = GESTURE_IO && address_m[31:4] == 28'h0002010;
+    assign host_selected   = GESTURE_IO && address_m[31:4] == 28'h0002020;
+    assign filter_selected = GESTURE_IO && address_m[31:4] == 28'h0002030;
+    assign memory_selected = !button_selected && !ai_selected && !host_selected && !filter_selected;
+    assign store_enable    = valid0_m && !rst && lane0_m.store;
+    assign load_enable     = valid0_m && !rst && lane0_m.result_src == 3'd1;
+
+    // Accesses that cross a word boundary skip the caches
+    assign crosses_word = (lane0_m.data_ctrl[1:0] == 2 && address_m[1:0] != 0) ||
+                          (lane0_m.data_ctrl[1:0] == 1 && address_m[1:0] == 3);
+    assign cache_access = (store_enable || load_enable) && memory_selected && !crosses_word;
+    assign flush        = store_enable && memory_selected && crosses_word;  // cached words may be out of date
+
+    logic [31:0] l2_data, l2_address, l2_write_data, miss_address;
+    logic [2:0]  l2_data_ctrl, miss_data_ctrl;
+    logic l2_access, l2_write, miss_access;
 
     cache l_one (
-        .a(ex_result_m),
-        .wd(write_data_m),
-        .we(mem_write_m && !rst && !trigger_address),
-        .data_ctrl(data_ctrl_m),
         .clk(clk),
-        .rd(memory_data1_m),
-        .mem_access((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
-        .rd_valid(1'b1),  // Falling edge memory is ready in the same cycle
-        .flush(1'b0),
-        .data_out(memory_data_m),
-        .D_a(ex_result1_m),
-        .D_wd(write_data1_m),
-        .D_we(mem_write1_m),
-        .D_data_ctrl(data_ctrl1_m),
-        .D_access(access_m)
+        .a(address_m),
+        .wd(result0_m.store_data),
+        .we(lane0_m.store),
+        .data_ctrl(lane0_m.data_ctrl),
+        .rd(l2_data),
+        .mem_access(cache_access),
+        .rd_valid(!mem_stall),
+        .flush(flush),
+        .data_out(cache_data),
+        .D_a(l2_address),
+        .D_wd(l2_write_data),
+        .D_we(l2_write),
+        .D_data_ctrl(l2_data_ctrl),
+        .D_access(l2_access)
     );
 
-    cache #(
-        .SET_LENGTH(4),
-        .TAG_LENGTH(26)
-    ) l_two (
-        .a          (ex_result1_m),
-        .wd         (write_data1_m),
-        .we         (mem_write1_m),
-        .data_ctrl  (data_ctrl1_m),
-        .clk        (clk),
-        .rd         (memory_data2_m),
-        .mem_access (access_m),
-        .rd_valid   (1'b1),
-        .flush      (1'b0),
-        .data_out   (memory_data1_m),
-        .D_a        (ex_result2_m),
-        .D_wd       (write_data2_m),
-        .D_we       (mem_write2_m),
-        .D_data_ctrl(data_ctrl2_m),
-        .D_access   ()
+    cache #(.SET_LENGTH(4), .TAG_LENGTH(26)) l_two (
+        .clk(clk),
+        .a(l2_address),
+        .wd(l2_write_data),
+        .we(l2_write),
+        .data_ctrl(l2_data_ctrl),
+        .rd(memory_data),
+        .mem_access(l2_access),
+        .rd_valid(memory_ready),
+        .flush(flush),
+        .data_out(l2_data),
+        .D_a(miss_address),
+        .D_wd(),
+        .D_we(),
+        .D_data_ctrl(miss_data_ctrl),
+        .D_access(miss_access)
     );
 
+    // A load that misses both caches waits one cycle for the block RAM
+    assign mem_stall = load_enable && memory_selected && (miss_access || crosses_word) && !memory_ready;
+    always_ff @(posedge clk) memory_ready <= mem_stall;
 
-    // Cache output goes to W in step with the M -> W register
-    always_ff @(posedge clk) begin
-        trigger_address_w <= trigger_address;
-        memory_data_w     <= memory_data_m;
+    data_mem #(.ADDRESS_WIDTH(RAM_BITS), .INIT_FILE(RAM_INIT)) dmem (
+        .clk(clk),
+        .a(crosses_word ? address_m : miss_address),
+        .wd(result0_m.store_data),
+        .we(store_enable && memory_selected),
+        .data_ctrl(crosses_word ? lane0_m.data_ctrl : miss_data_ctrl),
+        .rd(memory_data)
+    );
+
+    generate
+        if (GESTURE_IO) begin : accelerator
+            dot4 mac (
+                .clk(clk),
+                .rst(rst),
+                .write_enable(store_enable && ai_selected),
+                .word_offset(address_m[3:2]),
+                .write_data(result0_m.store_data),
+                .score(score)
+            );
+            conv3x3 filter (
+                .clk(clk),
+                .rst(rst),
+                .write_enable(store_enable && filter_selected),
+                .word_offset(address_m[3:2]),
+                .write_data(result0_m.store_data),
+                .result(filtered_pixel)
+            );
+        end else begin
+            assign score = 0;
+            assign filtered_pixel = 0;
+        end
+    endgenerate
+
+    assign host_reply = store_enable && host_selected && address_m[3:2] == 2;
+    assign reply_word = result0_m.store_data;
+
+    always_comb begin
+        load_value_m = crosses_word ? memory_data : cache_data;
+        if (button_selected) load_value_m = {31'b0, trigger};
+        if (filter_selected) load_value_m = filtered_pixel;
+        if (ai_selected) load_value_m = score;
+        if (host_selected) load_value_m = address_m[3:2] == 0 ? {31'b0, host_pending} : host_word;
     end
 
-    mw_register mw_reg (
-        .clk         (clk),
-        .reg_write_m (reg_write_m),
-        .result_src_m(result_src_m),
-        .ex_result_m (ex_result_m),
-        .read_data_m (read_data_m),
-        .rd_m        (rd_m),
-        .reg_write_w (reg_write_w),
-        .result_src_w(result_src_w),
-        .ex_result_w (ex_result_w),
-        .read_data_w (read_data_w),
-        .rd_w        (rd_w)
-    );
+    assign writeback0_m = lane0_m.result_src == 3'd1 ? load_value_m : result0_m.value;
+
+    // M -> W
+    // W also holds during mem_stall, so a value being forwarded to E is still there afterwards
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            valid0_w <= 1'b0;
+            valid1_w <= 1'b0;
+        end else if (!mem_stall) begin
+            valid0_w  <= valid0_m;
+            valid1_w  <= valid1_m;
+            rd0_w     <= lane0_m.rd;
+            rd1_w     <= rd1_m;
+            result0_w <= writeback0_m;
+            result1_w <= result1_m;
+            pc_w      <= lane0_m.pc;
+        end
+    end
 
     // WRITEBACK -------------------------------------------------------------------------------------------------
-    assign load_data_w = trigger_address_w ? read_data_w : memory_data_w;
-    assign result_w = (result_src_w == 3'b001) ? load_data_w : ex_result_w;
-
-    always_comb begin  // Can potentially make a mux4 
-        case (result_src_e)
-            3'b010:  ex_result_e = pc_plus_4_e;  // jal / jalr
-            3'b011:  ex_result_e = imm_ext_e;  // lui
-            3'b100:  ex_result_e = pc_target_e;  // auipc
-            default: ex_result_e = alu_result_e;
-        endcase
-    end
+    assign issue_pc    = pc_w;
+    assign issue_count = rst || mem_stall ? 2'd0 : 2'(valid0_w) + 2'(valid1_w);
 
     // HAZARD UNIT -------------------------------------------------------------------------------------------------
-    hazard_unit hu (
-        .Rs1D       (rs1_d),
-        .Rs2D       (rs2_d),
-        .Rs1E       (rs1_e),
-        .Rs2E       (rs2_e),
-        .RdE        (rd_e),
-        .ResultSrcE (result_src_e),
-        .PCSrcE     (pc_src_e),
-        .ICacheStall(icache_stall),
-        .RdM        (rd_m),
-        .RegWriteM  (reg_write_m),
-        .RdW        (rd_w),
-        .RegWriteW  (reg_write_w),
-        .ForwardAE  (forward_a_e),
-        .ForwardBE  (forward_b_e),
-        .StallF     (stall_f),
-        .StallD     (stall_d),
-        .FlushD     (flush_d),
-        .FlushE     (flush_e)
+    hazard_unit_dual hu (
+        .first_d(first_d),
+        .second_d(second_d),
+        .valid0_d(valid0_d),
+        .valid1_d(valid1_d),
+        .lane0_e(lane0_e),
+        .lane1_e(lane1_e),
+        .valid0_e(valid0_e),
+        .rd0_m(lane0_m.rd),
+        .rd1_m(rd1_m),
+        .rd0_w(rd0_w),
+        .rd1_w(rd1_w),
+        .write0_m(valid0_m),
+        .write1_m(valid1_m),
+        .write0_w(valid0_w),
+        .write1_w(valid1_w),
+        .load_use(load_use),
+        .issue0(issue0),
+        .issue1(issue1),
+        .forward_e(forward_e)
     );
-
 endmodule

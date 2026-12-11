@@ -18,7 +18,11 @@ set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_decode.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_lane.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/conv3x3.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/dot4.sv
-set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/superscalar.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/instruction_cache.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/branch_predict.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/reg_file_dual.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/hazard_unit_dual.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/top.sv
 set_global_assignment -name SYSTEMVERILOG_FILE gesture_board.sv
 set_global_assignment -name SDC_FILE gesture.sdc
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"

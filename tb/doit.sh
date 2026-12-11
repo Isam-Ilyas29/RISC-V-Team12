@@ -48,16 +48,9 @@ for file in "${files[@]}"; do
     fi
 
     module="$name"
-    extra_rtl=()
     parameters=()
     if [ $name == "data_mem" ]; then
         parameters=('-GINIT_FILE="tests/data.hex"')
-    fi
-    if [ $name == "pc" ]; then
-        module="program_counter"
-    fi
-    if [ $name == "top" ]; then
-        extra_rtl=(../rtl/pc.sv)
     fi
 
     export WAVE_DIR="test_out/$name"
@@ -67,7 +60,7 @@ for file in "${files[@]}"; do
     # Translate Verilog -> C++ including testbench
     verilator   -Wall -Wno-fatal --trace --top-module "$module" \
                 --Mdir "$build_root/obj_dir" \
-                -cc "../rtl/${name}.sv" "${extra_rtl[@]}" "${parameters[@]}" \
+                -cc "../rtl/${name}.sv" "${parameters[@]}" \
                 --exe "tests/$(basename "$file")" \
                 -y ../rtl \
                 --prefix "Vdut" \

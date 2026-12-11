@@ -9,9 +9,11 @@ class PdfTestbench : public CpuTestbench
 {
 protected:
     // Only the display loop writes a0, so wait for that write to reach writeback.
+    // Loads are always in lane 0, and writeback holds while mem_stall is high.
     void waitForBin()
     {
-        while (!(top->rootp->top__DOT__reg_write_w && top->rootp->top__DOT__rd_w == 10)) {
+        while (!(top->rootp->top__DOT__valid0_w && top->rootp->top__DOT__rd0_w == 10 &&
+                 !top->rootp->top__DOT__mem_stall)) {
             ASSERT_LT(ticks, 1000000u) << "No bin was displayed";
             ASSERT_NO_FATAL_FAILURE(runSimulation());
         }

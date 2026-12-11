@@ -1,4 +1,4 @@
-// PYNQ-Z1 wrapper for the superscalar CPU (superscalar.sv)
+// PYNQ-Z1 wrapper for the five-stage superscalar CPU (rtl/top.sv)
 // btn0 = reset, btn1 = trigger, sw0 = fast/slow clock
 // LEDs show a nibble of a0, picked by btn3 and sw1
 // VIO probes: elapsed_us, cpu_cycles, {timed, timing}, instructions
@@ -114,7 +114,7 @@ module pynq_top #(
     logic [31:0] a0;
     logic [1:0]  issue_count;  // Instructions completed this cycle
 
-    superscalar #(
+    top #(
         .INSTR_INIT_FILE(INSTR_INIT_FILE),
         .RAM_INIT       (DATA_INIT_FILE)
     ) cpu (

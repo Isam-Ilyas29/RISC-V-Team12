@@ -1,11 +1,11 @@
-#include "Vsuperscalar.h"
+#include "Vtop.h"
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 
 int main(int argc, char** argv) {
-    Vsuperscalar cpu;
+    Vtop cpu;
     auto tick = [&] {
         cpu.clk = 0; cpu.eval();
         cpu.clk = 1; cpu.eval();

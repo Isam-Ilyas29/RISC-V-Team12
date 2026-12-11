@@ -35,7 +35,7 @@ module gesture_board (
         else if (reply) probe <= {source[32], value};
     end
 
-    superscalar #(
+    top #(
         .GESTURE_IO(1),
         .RAM_BITS(9),
         .RAM_INIT(""),

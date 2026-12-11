@@ -13,6 +13,8 @@ module instruction_cache #(
     input  logic [DATA_WIDTH-1 : 0] addr,
     output logic [DATA_WIDTH-1 : 0] out,   // Instruction
     output logic                    stall, // Pipeline stall when you need to do a catch fetch from instruction memory
+    output logic [DATA_WIDTH-1 : 0] out_next,   // Instruction after out, for dual issue
+    output logic                    next_valid, // out_next is in the same line, so it can be used
 
     // Redirect inputs for instruction memory if we require
     input  logic [2**BLOCK_OFFSET_LENGTH-1 : 0][DATA_WIDTH-1 : 0] rd,  // Whole line from instruction memory
@@ -59,6 +61,8 @@ module instruction_cache #(
     end
 
     assign out = cache[set][hit_way].data[block_offset];
+    assign out_next = cache[set][hit_way].data[block_offset + 1'b1];
+    assign next_valid = hit && !(&block_offset);
 
     // 4-way Tree-Based P-LRU (represent using array)
     logic [WAYS-1 : 0] plru[SETS_NUM];  // Each set needs it own tree

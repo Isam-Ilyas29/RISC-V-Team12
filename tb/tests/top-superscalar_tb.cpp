@@ -93,3 +93,22 @@ TEST_F(Superscalar, BenchmarkAllInstructions)
               << " instructions, IPC " << double(instructions) / cycles << '\n';
     EXPECT_GT(issued[2], 0u) << "no cycle issued two instructions";
 }
+
+// The PDF program reads a large table and adds up the bins.
+TEST_F(Superscalar, PdfProgram)
+{
+    ASSERT_NO_FATAL_FAILURE(setupTest("5_pdf"));
+    ASSERT_NO_FATAL_FAILURE(setData("reference/gaussian.mem"));
+    ASSERT_NO_FATAL_FAILURE(initSimulation());
+    WAVE_EXPECT_EQ(runUntil(0x3C03, 400000), 0x3C03u);
+}
+
+// Reset in the middle of a program starts it again.
+TEST_F(Superscalar, ResetRestarts)
+{
+    ASSERT_NO_FATAL_FAILURE(setupTest("cache", ".S"));
+    ASSERT_NO_FATAL_FAILURE(initSimulation());
+    ASSERT_NO_FATAL_FAILURE(runSimulation(777));
+    reset();
+    WAVE_EXPECT_EQ(runUntil(0x600D, 10000), 0x600Du);
+}
