@@ -1,0 +1,8 @@
+__pycache__/
+gestures.npz
+db/
+incremental_db/
+output_files/
+*.qws
+*.qpf.bak
+gestures_edges.npz

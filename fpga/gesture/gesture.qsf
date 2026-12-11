@@ -1,0 +1,31 @@
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name FAMILY "MAX 10"
+set_global_assignment -name DEVICE 10M50DAF484C7G
+set_global_assignment -name TOP_LEVEL_ENTITY gesture_board
+set_global_assignment -name VERILOG_MACRO "ISSUE_PACKAGE_COMPILED=1"
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_types.svh
+set_global_assignment -name SEARCH_PATH ../../rtl
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/alu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/branch_unit.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/control_unit.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/data_mem.sv
+set_global_assignment -name PRE_FLOW_SCRIPT_FILE "quartus_sh:make_rom.tcl"
+set_global_assignment -name SYSTEMVERILOG_FILE gesture_rom.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/sign_extend.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_decode.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_lane.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/conv3x3.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/dot4.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/superscalar.sv
+set_global_assignment -name SYSTEMVERILOG_FILE gesture_board.sv
+set_global_assignment -name SDC_FILE gesture.sdc
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
+set_location_assignment PIN_P11 -to MAX10_CLK1_50
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to MAX10_CLK1_50
+
+set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS_NO_OUTPUT_GND "AS INPUT TRI-STATED"
+set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
+set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
+set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
+set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
