@@ -7,7 +7,7 @@ module issue_lane (
     input logic [31:0] src1, src2,
     output issue_types::completion_t result
 );
-    logic taken;
+    logic taken, goes_to_target;
     logic [31:0] alu_result;
     alu execute (
         .alu1(src1),
@@ -26,8 +26,16 @@ module issue_lane (
 
     assign result.address = alu_result;
     assign result.store_data = src2;
-    assign result.target = op.pc_ctrl == 2 ? {alu_result[31:1], 1'b0} : op.pc + op.immediate;
-    assign result.redirect = op.pc_ctrl != 0 && (!op.branch || taken);
+
+    // redirect on jalr or a wrong prediction
+    assign goes_to_target = op.pc_ctrl == 1 && (!op.branch || taken);
+    assign result.redirect = op.pc_ctrl == 2 || goes_to_target != op.predict_taken;
+    always_comb begin
+        if (op.pc_ctrl == 2) result.target = {alu_result[31:1], 1'b0};
+        else if (op.predict_taken) result.target = op.pc + 4;  // predicted taken but was not
+        else result.target = op.pc + op.immediate;
+    end
+
     always_comb begin
         case (op.result_src)
             3'd2: result.value = op.pc + 4;

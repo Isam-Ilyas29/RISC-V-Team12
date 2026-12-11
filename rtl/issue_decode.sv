@@ -45,4 +45,7 @@ module issue_decode (
     assign op.rd = write_rd ? instr[11:7] : 0;
     assign op.is_alu = is_alu;
     assign op.branch = opcode == 7'h63;
+
+    // static prediction: jal and backward branches are taken, forward branches are not
+    assign op.predict_taken = op.pc_ctrl == 1 && (!op.branch || op.immediate[31]);
 endmodule

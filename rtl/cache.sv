@@ -14,6 +14,8 @@ module cache #(
     input logic                   clk,
     input logic  [DATA_WIDTH-1:0] rd,          // Read data from data_mem
     input logic                   mem_access,
+    input logic                   rd_valid,    // rd is ready, so a miss can fill the cache
+    input logic                   flush,       // Empty the cache
 
     output logic [DATA_WIDTH-1:0] data_out,    // Read data full output
     output logic [ADDR_WIDTH-1:0] D_a,         // Address to data_mem
@@ -152,18 +154,22 @@ module cache #(
                 endcase
             end
         end
-        else if(mem_access && !we && !hit) begin
+        else if(mem_access && !we && !hit && rd_valid) begin
             cache[index][replace] <= {tag, rd};
             valid[index][replace] <= 1'b1;
         end
 
         //LRU
-        if (mem_access && (hit || !we)) begin
+        if (mem_access && (hit || (!we && rd_valid))) begin
             plru[index].root <= ~current_way[1];
             if (current_way[1])
                 plru[index].right_pair <= ~current_way[0];
             else
                 plru[index].left_pair <= ~current_way[0];
+        end
+
+        if (flush) begin
+            for (int i = 0; i < NUM_SETS; i++) valid[i] <= '0;
         end
     end
     

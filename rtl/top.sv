@@ -239,6 +239,8 @@ module top #(
         .clk        (clk),
         .rd         (memory_data1_m),
         .mem_access ((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
+        .rd_valid   (1'b1),  // Falling edge memory is ready in the same cycle
+        .flush      (1'b0),
         .data_out   (memory_data_m),
         .D_a        (ex_result1_m),
         .D_wd       (write_data1_m),
@@ -255,6 +257,8 @@ module top #(
         .clk        (clk),
         .rd         (memory_data2_m),
         .mem_access (access_m),
+        .rd_valid   (1'b1),
+        .flush      (1'b0),
         .data_out   (memory_data1_m),
         .D_a        (ex_result2_m),
         .D_wd       (write_data2_m),

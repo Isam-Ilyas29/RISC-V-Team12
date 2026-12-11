@@ -12,6 +12,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/data_mem.sv
 # Lets MAX 10 block RAM start with contents
 set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/instr_mem.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/cache.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/sign_extend.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_decode.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_lane.sv

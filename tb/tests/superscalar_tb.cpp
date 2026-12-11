@@ -39,6 +39,26 @@ TEST_F(Superscalar, DualIssueHazards)
     EXPECT_GT(issued[2], 0u) << "no cycle issued two instructions";
 }
 
+// A predicted loop branch costs one cycle, so 100 trips of 2 instructions take about 200 cycles.
+TEST_F(Superscalar, BranchPrediction)
+{
+    ASSERT_NO_FATAL_FAILURE(setupTest("branch_prediction", ".S"));
+    ASSERT_NO_FATAL_FAILURE(initSimulation());
+    WAVE_ASSERT_EQ(runUntil(1, 50), 1u);
+    const unsigned start = ticks;
+    WAVE_ASSERT_EQ(runUntil(2, 400), 2u);
+    EXPECT_LE(ticks - start, 205u) << "taken loop branches were not predicted";
+    WAVE_EXPECT_EQ(runUntil(0x600D, 100), 0x600Du);
+}
+
+// Loads return the right data on hits, misses, evictions and accesses that cross a word.
+TEST_F(Superscalar, Cache)
+{
+    ASSERT_NO_FATAL_FAILURE(setupTest("cache", ".S"));
+    ASSERT_NO_FATAL_FAILURE(initSimulation());
+    WAVE_EXPECT_EQ(runUntil(0x600D, 10000), 0x600Du);
+}
+
 // The F1 program shows the right lights after the button is pressed.
 TEST_F(Superscalar, F1Lights)
 {

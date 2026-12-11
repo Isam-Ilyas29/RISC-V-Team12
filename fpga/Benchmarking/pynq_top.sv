@@ -40,7 +40,7 @@ module pynq_top #(
         .CLKIN1_PERIOD   (8.0),
         .CLKFBOUT_MULT_F (8.0),
         .DIVCLK_DIVIDE   (1),
-        .CLKOUT0_DIVIDE_F(18.0),
+        .CLKOUT0_DIVIDE_F(23.0),
         .CLKOUT1_DIVIDE  (10)
     ) mmcm (
         .CLKIN1   (sysclk),

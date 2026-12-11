@@ -9,6 +9,7 @@ package issue_types;
         logic [2:0] result_src, data_ctrl, branch_ctrl;
         logic [1:0] pc_ctrl;
         logic alu_src, store, branch, is_alu;
+        logic predict_taken;        // fetch already went to the target
     } instruction_t;
 
     typedef struct packed {
