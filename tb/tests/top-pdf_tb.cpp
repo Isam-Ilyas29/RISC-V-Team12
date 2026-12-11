@@ -8,13 +8,18 @@ unsigned int ticks = 0;
 class PdfTestbench : public CpuTestbench
 {
 protected:
-    void waitForDisplay()
+    // Only the display loop writes a0, so wait for that write to reach writeback.
+    void waitForBin()
     {
-        // In the unchanged reference/pdf.s, _loop3 starts at this address.
-        while (top->rootp->top__DOT__pc != 0xbfc00060u) {
-            ASSERT_LT(ticks, 1000000u) << "PDF build did not finish";
+        while (!(top->rootp->top__DOT__reg_write_w && top->rootp->top__DOT__rd_w == 10)) {
+            ASSERT_LT(ticks, 1000000u) << "No bin was displayed";
             ASSERT_NO_FATAL_FAILURE(runSimulation());
         }
+    }
+
+    void waitForDisplay()
+    {
+        ASSERT_NO_FATAL_FAILURE(waitForBin());
         if (std::getenv("VBUDDY")) {
             std::ifstream config("vbuddy.cfg");
             ASSERT_TRUE(config.is_open()) << "Create tb/vbuddy.cfg with the WSL serial-device path";
@@ -29,12 +34,12 @@ protected:
 
     uint32_t readBin()
     {
-        runSimulation();  // LBU copies this bin into a0.
+        waitForBin();
+        runSimulation();  // LBU writes this bin into a0.
         const uint32_t value = top->a0;
         values << bin++ << ',' << value << '\n';
         if (buddyOpen)
             vbdPlot(value, 0, 255);
-        runSimulation(2);  // ADDI and BNE advance to the next bin.
         return value;
     }
 

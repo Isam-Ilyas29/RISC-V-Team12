@@ -74,8 +74,15 @@ for file in "${files[@]}"; do
                 -o Vdut \
                 -LDFLAGS "-lgtest -lgtest_main -lpthread" || exit 1
 
+    # Remove the previous test so it can't run again if this build fails
+    rm -f "$build_root/obj_dir/Vdut"
+
     # Build C++ project with automatically generated Makefile
-    make -j -C "$build_root/obj_dir" -f Vdut.mk CFG_CXXFLAGS_STD_NEWEST=-std=gnu++17
+    if ! make -j -C "$build_root/obj_dir" -f Vdut.mk CFG_CXXFLAGS_STD_NEWEST=-std=gnu++17; then
+        echo "${RED}Build failed: $(basename "$file")${RESET}"
+        ((fails++))
+        continue
+    fi
 
     # Run executable simulation file
     "$build_root/obj_dir/Vdut"

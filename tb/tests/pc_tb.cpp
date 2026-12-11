@@ -8,7 +8,8 @@ protected:
         top->clk = 0;
         top->rst = 0;
         top->pc_ctrl = 0;
-        top->immediate = 0;
+        top->en = 1;
+        top->pc_target = 0;
         top->alu_result = 0;
     }
 
@@ -42,22 +43,22 @@ TEST_F(ProgramCounter, ResetAndIncrement)
     WAVE_EXPECT_EQ(top->pc, 0xbfc00008u);
 }
 
-// Relative branches add positive, negative and zero offsets to the current PC.
-TEST_F(ProgramCounter, RelativeBranches)
+// Branches and JAL load the target worked out in the execute stage.
+TEST_F(ProgramCounter, BranchTargets)
 {
     reset();
     top->pc_ctrl = 1;
-    top->immediate = 16;
+    top->pc_target = 0xbfc00010u;
     sample();
     clock(1);
     WAVE_EXPECT_EQ(top->pc, 0xbfc00010u);
     clock(0);
-    top->immediate = uint32_t(-8);
+    top->pc_target = 0xbfc00008u;
     sample();
     clock(1);
     WAVE_EXPECT_EQ(top->pc, 0xbfc00008u);
     clock(0);
-    top->immediate = 0;
+    top->pc_target = 0xbfc00008u;
     sample();
     clock(1);
     WAVE_EXPECT_EQ(top->pc, 0xbfc00008u);
@@ -123,4 +124,25 @@ TEST_F(ProgramCounter, ResetPriority)
     sample();
     clock(1);
     WAVE_EXPECT_EQ(top->pc, 0xbfc00004u);
+}
+
+// A stall holds the PC, even with a branch waiting.
+TEST_F(ProgramCounter, Stall)
+{
+    reset();
+    clock(1);
+    WAVE_EXPECT_EQ(top->pc, 0xbfc00004u);
+    clock(0);
+    top->en = 0;
+    clock(1);
+    WAVE_EXPECT_EQ(top->pc, 0xbfc00004u);
+    clock(0);
+    top->pc_ctrl = 1;
+    top->pc_target = 0xbfc00100u;
+    clock(1);
+    WAVE_EXPECT_EQ(top->pc, 0xbfc00004u);
+    clock(0);
+    top->en = 1;
+    clock(1);
+    WAVE_EXPECT_EQ(top->pc, 0xbfc00100u);
 }

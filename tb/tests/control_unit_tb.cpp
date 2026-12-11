@@ -11,7 +11,6 @@ class ControlUnitTestbench : public BaseTestbench
 protected:
     void initializeInputs() override
     {
-        top->branch_taken = 0;
         top->opcode = 0;
         top->funct3 = 0;
         top->funct7 = 0;
@@ -77,67 +76,58 @@ TEST_F(ControlUnitTestbench, Jalr) {
 }
 
 
-// branches (beq, bne, blt, bge, bltu, bgeu)
+// branches (beq, bne, blt, bge, bltu, bgeu), taken or not is decided in execute
 TEST_F(ControlUnitTestbench, Branches) {
-    // beq x1, x2, 8 (taken)
-    top->branch_taken = 1;
+    // beq x1, x2, 8
     loadInstr(0x00208463);
     WAVE_EXPECT_EQ(top->reg_write, 0);
     WAVE_EXPECT_EQ(top->alu_src, 0);
     WAVE_EXPECT_EQ(top->imm_src, 0b001);
     WAVE_EXPECT_EQ(top->mem_write, 0);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b000);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-
-    // beq x1, x2, 8 (not taken)
-    top->branch_taken = 0;
-    loadInstr(0x00208463);
-    WAVE_EXPECT_EQ(top->pc_ctrl, 0);
 
     // bne x1, x2, 8
-    top->branch_taken = 1;
     loadInstr(0x00209463);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b001);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-    top->branch_taken = 0;
-    loadInstr(0x00209463);
-    WAVE_EXPECT_EQ(top->pc_ctrl, 0);
 
     // blt x1, x2, 8
-    top->branch_taken = 1;
     loadInstr(0x0020C463);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b100);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-    top->branch_taken = 0;
-    loadInstr(0x0020C463);
-    WAVE_EXPECT_EQ(top->pc_ctrl, 0);
 
     // bge x1, x2, 8
-    top->branch_taken = 1;
     loadInstr(0x0020D463);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b101);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-    top->branch_taken = 0;
-    loadInstr(0x0020D463);
-    WAVE_EXPECT_EQ(top->pc_ctrl, 0);
 
     // bltu x1, x2, 8
-    top->branch_taken = 1;
     loadInstr(0x0020E463);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b110);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-    top->branch_taken = 0;
-    loadInstr(0x0020E463);
-    WAVE_EXPECT_EQ(top->pc_ctrl, 0);
 
     // bgeu x1, x2, 8
-    top->branch_taken = 1;
     loadInstr(0x0020F463);
     WAVE_EXPECT_EQ(top->branch_ctrl, 0b111);
+    WAVE_EXPECT_EQ(top->branch, 1);
     WAVE_EXPECT_EQ(top->pc_ctrl, 1);
-    top->branch_taken = 0;
-    loadInstr(0x0020F463);
+
+    // funct3 = 010 is not a branch
+    loadInstr(0x0020A463);
+    WAVE_EXPECT_EQ(top->branch, 0);
     WAVE_EXPECT_EQ(top->pc_ctrl, 0);
+
+    // jumps are not conditional: jal x1, 8 then jalr x1, 0(x2)
+    loadInstr(0x008000EF);
+    WAVE_EXPECT_EQ(top->branch, 0);
+    loadInstr(0x000100E7);
+    WAVE_EXPECT_EQ(top->branch, 0);
 }
 
 
