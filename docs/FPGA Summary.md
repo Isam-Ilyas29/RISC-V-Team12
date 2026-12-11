@@ -175,72 +175,129 @@ It runs 2,257 passes, which is about 100 million instructions. Every pass is che
 
 ## 3. Schematic
 
+In the CPU diagrams, solid arrows show instructions and data. Dotted arrows show control, forwarding and changes to the PC.
+
 ### 3.1 Single-Cycle CPU
 
 ```mermaid
-flowchart LR
+flowchart TB
     PC[PC] --> IMEM[Instruction memory]
-    IMEM --> CU[Control unit]
-    IMEM --> RF[Register file]
-    IMEM --> SE[Sign extend]
-    RF --> ALU[ALU]
-    SE --> ALU
-    RF --> BU[Branch unit]
-    ALU --> DMEM[Data memory]
-    ALU --> WB[Result mux]
-    DMEM --> WB
-    WB --> RF
-    BU --> CU
-    CU --> PC
+    IMEM -->|opcode, funct3, funct7| CU[Control unit]
+    IMEM -->|rs1, rs2, rd| RF[Register file]
+    IMEM -->|immediate bits| SE[Sign extend]
+    RF -->|rs1 and rs2| ALU[ALU]
+    SE -->|immediate| ALU
+    RF -->|rs1 and rs2| BU[Branch unit]
+    ALU -->|address| DMEM[Data memory]
+    RF -->|store data| DMEM
+    ALU -->|result| MUX[Result mux]
+    DMEM -->|load data| MUX
+    SE -->|immediate, for lui| MUX
+    PC -->|PC + 4 or PC + immediate| MUX
+    MUX -->|write back| RF
+    BU -. branch taken .-> CU
+    CU -. PC select .-> PC
+    SE -. immediate, for branch and jal .-> PC
+    ALU -. jalr target .-> PC
 ```
 
 ### 3.2 Pipelined CPU
+
+The hazard unit compares register numbers to decide when to stall and forward.
 
 ```mermaid
 flowchart LR
     F[Fetch] --> FD[[F/D]] --> D[Decode] --> DE[[D/E]] --> E[Execute] --> EM[[E/M]] --> M[Memory] --> MW[[M/W]] --> W[Writeback]
     M -. forward .-> E
     W -. forward .-> E
-    W -. bypass .-> D
-    E -. branch target .-> F
-    HU[Hazard unit] -. stall .-> F
+    W -. register write and bypass .-> D
+    E -. branch or jump target .-> F
+    E -. branch or jump taken .-> HU[Hazard unit]
+    HU -. stall .-> F
     HU -. stall and flush .-> FD
     HU -. flush .-> DE
 ```
 
-### 3.3 Superscalar CPUs
-
-Both superscalars have this structure. Only the pairing rule and the memory timing are different.
+### 3.3 Superscalar CPU
 
 ```mermaid
-flowchart LR
-    PC[Fetch PC] --> IMEM[Instruction memory]
-    IMEM --> D0[Decode 0]
-    IMEM --> D1[Decode 1]
-    D0 --> P{Can they pair?}
-    D1 --> P
-    P --> L0[Lane 0: any instruction]
-    P -->|only if paired| L1[Lane 1: ALU]
-    RF[Register file] --> L0
-    RF --> L1
-    L0 --> DMEM[Data memory]
-    L0 --> RF
-    DMEM --> RF
-    L1 --> RF
+flowchart TB
+    subgraph ISSUE[Issue stage]
+        PC[Fetch PC] --> IMEM[Instruction memory]
+        IMEM -->|first| D0[Decode 0]
+        IMEM -->|second| D1[Decode 1]
+        D0 --> PAIR[Pairing check]
+        D1 --> PAIR
+    end
+    D0 --> R0[[Lane 0 register]]
+    D1 --> R1[[Lane 1 register]]
+    PAIR -->|valid if paired| R1
+    subgraph EXECUTE[Execute stage]
+        READ[Register read] --> L0[Lane 0: ALU and branch unit]
+        READ --> L1[Lane 1: ALU]
+        L0 -->|load or store| DMEM[Data memory]
+        L0 -->|result| WB[Register write]
+        L1 -->|result| WB
+        DMEM -->|load data, one cycle later| WB
+    end
+    R0 --> READ
+    R1 --> READ
+    DMEM -. forward load data .-> READ
+    PAIR -. PC + 4 or 8 .-> PC
     D0 -. predicted target .-> PC
     L0 -. wrong prediction or jalr .-> PC
 ```
 
-### 3.4 Board
+### 3.4 Superscalar with Cache
+
+Loads and stores go through the two caches. A hit in either cache gives the data in the same cycle. If both miss, the whole CPU stalls for one cycle while data memory is read.
 
 ```mermaid
-flowchart LR
+flowchart TB
+    subgraph ISSUE[Issue stage]
+        PC[Fetch PC] --> IMEM[Instruction memory]
+        IMEM -->|first| D0[Decode 0]
+        IMEM -->|second| D1[Decode 1]
+        D0 --> PAIR[Pairing check]
+        D1 --> PAIR
+    end
+    D0 --> R0[[Lane 0 register]]
+    D1 --> R1[[Lane 1 register]]
+    PAIR -->|valid if paired| R1
+    subgraph EXECUTE[Execute stage]
+        READ[Register read] --> L0[Lane 0: ALU and branch unit]
+        READ --> L1[Lane 1: ALU]
+        L0 -->|load or store| C1[L1 cache]
+        C1 <-->|load miss or store| C2[L2 cache]
+        C2 <-->|load miss or store| DMEM[Data memory]
+        C1 -->|load data| WB[Register write]
+        L0 -->|result| WB
+        L1 -->|result| WB
+    end
+    R0 --> READ
+    R1 --> READ
+    PAIR -. PC + 4 or 8 .-> PC
+    D0 -. predicted target .-> PC
+    L0 -. wrong prediction or jalr .-> PC
+    C2 -. stall one cycle on a miss .-> PC
+```
+
+### 3.5 Board
+
+```mermaid
+flowchart TB
     CLK[125 MHz clock] --> MMCM[MMCM]
-    MMCM -->|CPU clock| CPU[CPU]
-    MMCM -->|100 MHz| T[Timer]
-    BTN[Buttons and switches] --> CPU
+    MMCM -->|CPU clock| GATE[Clock gate: fast or slow]
+    GATE --> CPU[CPU]
+    BTN[Buttons and switches] --> DB[Debounce]
+    DB -->|sw0| GATE
+    DB -->|btn0 reset, btn1 trigger| CPU
+    DB -->|btn1 starts| T[Timer]
+    CPU -->|a0, stops when finished| T
+    MMCM -->|100 MHz| T
     CPU -->|a0| LED[LEDs]
-    CPU -->|a0 finished| T
+    DB -->|btn3, sw1 choose bits| LED
+    T -->|status| RGB[RGB LEDs]
     T --> VIO[VIO core] --> VIV[Vivado]
 ```
 
