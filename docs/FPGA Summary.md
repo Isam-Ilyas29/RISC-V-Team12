@@ -282,6 +282,12 @@ flowchart TB
     C2 -. stall one cycle on a miss .-> PC
 ```
 
+### 3.5 Final CPU: Five-Stage Superscalar with Caches
+
+The current `rtl/top.sv` combines the five-stage pipeline with the dual-issue superscalar, an instruction cache and the L1 and L2 data caches. It has only been tested in simulation, so it is not included in the FPGA results in section 4.
+
+![Five-stage dual-issue superscalar CPU](RV32I%20CPU%20Pipelined%20Superscalar%20Block%20Diagram/pipelined_superscalar_cpu.png)
+
 ---
 
 ## 4. Testing & Verification
