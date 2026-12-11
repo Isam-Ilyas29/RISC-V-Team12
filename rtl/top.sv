@@ -28,7 +28,7 @@ module top #(
     logic [DATA_WIDTH-1:0] rf_rd1_d, rf_rd2_d, rd1_d, rd2_d, imm_ext_d;
     logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
     logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result1_m, write_data1_m, ex_result2_m, write_data2_m, ex_result_w, read_data_w, result_w;
-    logic [DATA_WIDTH-1:0] memory_data_w, memory_data1_w, memory_data2_w, load_data_w;
+    logic [DATA_WIDTH-1:0] memory_data_m, memory_data1_m, memory_data2_m, memory_data_w, load_data_w;
     logic trigger_address, trigger_address_w;
     // Hazard unit
     logic [1:0] forward_a_e, forward_b_e;
@@ -215,20 +215,20 @@ module top #(
     );
 
     // MEMORY -------------------------------------------------------------------------------------------------
-    // Block RAM: the address is sampled at the end of M, and the read data
-    // comes out in W, in step with the M -> W register.
+    // Block RAM on the falling edge, so a cache miss gets its data within M
 
     //4 way associative write through cache, with 2 stages
     data_mem #(
         .ADDRESS_WIDTH(17),
-        .INIT_FILE    (DATA_INIT_FILE)
+        .INIT_FILE    (DATA_INIT_FILE),
+        .FALLING_EDGE (1)
     ) dmem (
         .a        (ex_result2_m),
         .wd       (write_data2_m),
         .we       (mem_write2_m),
         .data_ctrl(data_ctrl2_m),
         .clk      (clk),
-        .rd       (memory_data2_w)
+        .rd       (memory_data2_m)
     );
 
         cache l_one (
@@ -237,9 +237,9 @@ module top #(
         .we         (mem_write_m && !rst && !trigger_address),
         .data_ctrl  (data_ctrl_m),
         .clk        (clk),
-        .rd         (memory_data1_w),
-        .mem_access ((mem_write || result_src == 3'b001) && !rst && !trigger_address),
-        .data_out   (memory_data_w),
+        .rd         (memory_data1_m),
+        .mem_access ((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
+        .data_out   (memory_data_m),
         .D_a        (ex_result1_m),
         .D_wd       (write_data1_m),
         .D_we       (mem_write1_m),
@@ -253,9 +253,9 @@ module top #(
         .we         (mem_write1_m),
         .data_ctrl  (data_ctrl1_m),
         .clk        (clk),
-        .rd         (memory_data2_w),
+        .rd         (memory_data2_m),
         .mem_access (access_m),
-        .data_out   (memory_data1_w),
+        .data_out   (memory_data1_m),
         .D_a        (ex_result2_m),
         .D_wd       (write_data2_m),
         .D_we       (mem_write2_m),
@@ -264,7 +264,11 @@ module top #(
     );
 
 
-    always_ff @(posedge clk) trigger_address_w <= trigger_address;
+    // Cache output goes to W in step with the M -> W register
+    always_ff @(posedge clk) begin
+        trigger_address_w <= trigger_address;
+        memory_data_w     <= memory_data_m;
+    end
 
     mw_register mw_reg (
         .clk         (clk),
