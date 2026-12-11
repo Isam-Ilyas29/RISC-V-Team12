@@ -175,7 +175,7 @@ It runs 2,257 passes, which is about 100 million instructions. Every pass is che
 
 ## 3. Schematic
 
-In the CPU diagrams, solid arrows show instructions and data. Dotted arrows show control, forwarding and changes to the PC.
+Solid arrows show instructions and data. Dotted arrows show control, forwarding and changes to the PC.
 
 ### 3.1 Single-Cycle CPU
 
@@ -280,25 +280,6 @@ flowchart TB
     D0 -. predicted target .-> PC
     L0 -. wrong prediction or jalr .-> PC
     C2 -. stall one cycle on a miss .-> PC
-```
-
-### 3.5 Board
-
-```mermaid
-flowchart TB
-    CLK[125 MHz clock] --> MMCM[MMCM]
-    MMCM -->|CPU clock| GATE[Clock gate: fast or slow]
-    GATE --> CPU[CPU]
-    BTN[Buttons and switches] --> DB[Debounce]
-    DB -->|sw0| GATE
-    DB -->|btn0 reset, btn1 trigger| CPU
-    DB -->|btn1 starts| T[Timer]
-    CPU -->|a0, stops when finished| T
-    MMCM -->|100 MHz| T
-    CPU -->|a0| LED[LEDs]
-    DB -->|btn3, sw1 choose bits| LED
-    T -->|status| RGB[RGB LEDs]
-    T --> VIO[VIO core] --> VIV[Vivado]
 ```
 
 ---
