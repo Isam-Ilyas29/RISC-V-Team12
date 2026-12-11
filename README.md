@@ -30,7 +30,7 @@
 | Arjun Dangui    | 02557376    |  arjundanguigit        |     [Statement]    |
 | Phalgun Deevanapalli |      | PhalgunDeevanapalli| [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Phalgun_Deepanavalli.md) |
 | Isam Ilyas |     | Isam-Ilyas29 | [Statement] |
-| Yusen ...    |     | NXGYun | [Statement] |
+| Yusen ...    | 02648843    | NXGYun | [Statement] |
 
 
 # Top Level 
