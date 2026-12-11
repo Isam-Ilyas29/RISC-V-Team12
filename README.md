@@ -24,7 +24,7 @@
 # Introduction
 
 ## Team Statement
-This is the repository for Group 12's IAC coursework. 
+This is the repository for Group 12's IAC coursework.  
 
 ### Individual Statements
 | Name     | CID         | Username | Statement |   
@@ -51,16 +51,22 @@ This is the repository for Group 12's IAC coursework.
 
 | Deliverables    | Components   | Link to Branch |
 | -------- | ----------- | -------- |  
-| Base RISCV32I Single Cycle Processor | 
-| Full RISCV32I Single Cycle Processor |
-| Pipelined Processor |
-| L2 PLRU 4 Way Set Associative Cache |
-| Superscalar |
+| Base RISCV32I Single Cycle Processor | ALU | |
+| Base RISCV32I Single Cycle Processor | Control Unit | | 
+| Base RISCV32I Single Cycle Processor | Memory | |
+| Base RISCV32I Single Cycle Processor | Program Counter | |
+| Base RISCV32I Single Cycle Processor | Top | |
+| Full RISCV32I Single Cycle Processor | ALU | |
+| Full RISCV32I Single Cycle Processor | Control Unit | |
+| Full RISCV32I Single Cycle Processor | Memory | |
+| Full RISCV32I Single Cycle Processor | Program Counter| |
+| 5 Stage Pipelined Processor (w/ Hazard Unit)| New Registers|
+| 5 Stage Pipelined Processor (w/ Hazard Unit)| Program Counter|
+| 5 Stage Pipelined Processor (w/ Hazard Unit)| Hazard Unit|
+| L2 PLRU 4 Way Set Associative Cache | Cache |
+| L2 PLRU 4 Way Set Associative Cache | Top |
+| Superscalar | 
 | ML Gesture Detection |
 | LIDAR/ SLAM |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-
