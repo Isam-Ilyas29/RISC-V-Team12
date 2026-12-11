@@ -1,10 +1,12 @@
 module instr_mem #(
     parameter ADDRESS_WIDTH = 9,
-    parameter INIT_FILE = "program.hex"
+    parameter INIT_FILE = "program.hex",
+    parameter BLOCK_OFFSET_LENGTH = 2
 ) (
-    input  logic [31:0] a,  // Same width as PC
-    output logic [31:0] rd,
-    output logic [31:0] rd_next  // Next instruction, for dual issue
+    input  logic [                        31:0]       a,        // Same width as PC
+    output logic [                        31:0]       rd,
+    output logic [                        31:0]       rd_next,  // Next instruction for dual issue
+    output logic [2**BLOCK_OFFSET_LENGTH-1 : 0][31:0] rd_block  // Complete line for the I-cache
 );
 
     logic [7:0] instr_array[2**ADDRESS_WIDTH-1 : 0];
@@ -29,6 +31,15 @@ module instr_mem #(
             {instr_array[a[ADDRESS_WIDTH-1:0]+5]},
             {instr_array[a[ADDRESS_WIDTH-1:0]+4]}
         };
+
+        for (int i = 0; i < 2 ** BLOCK_OFFSET_LENGTH; ++i) begin
+            rd_block[i] = {
+                instr_array[a[ADDRESS_WIDTH-1:0]+4*i+3],
+                instr_array[a[ADDRESS_WIDTH-1:0]+4*i+2],
+                instr_array[a[ADDRESS_WIDTH-1:0]+4*i+1],
+                instr_array[a[ADDRESS_WIDTH-1:0]+4*i]
+            };
+        end
     end
 
 endmodule

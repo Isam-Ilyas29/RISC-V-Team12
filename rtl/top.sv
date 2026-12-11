@@ -1,8 +1,8 @@
 
 module top #(
-    parameter DATA_WIDTH = 32,
+    parameter DATA_WIDTH      = 32,
     parameter INSTR_INIT_FILE = "program.hex",  // program, as bytes from 0xBFC00000
-    parameter DATA_INIT_FILE = "data.hex"       // initial data memory bytes ("" for none)
+    parameter DATA_INIT_FILE  = "data.hex"      // initial data memory bytes ("" for none)
 ) (
     input  logic                  clk,
     input  logic                  rst,
@@ -15,6 +15,9 @@ module top #(
     logic [DATA_WIDTH-1:0] pc_f, pc_plus_4_f, pc_d, pc_plus_4_d, pc_e, pc_plus_4_e, pc_target_e;
     // Instruction
     logic [31:0] instr_f, instr_d;
+    logic [31:0] imem_a;
+    logic [3:0][31:0] imem_line;
+    logic icache_stall;
     logic [4:0] rs1_d, rs2_d, rd_d, rs1_e, rs2_e, rd_e, rd_m, rd_w;
     // Control
     logic reg_write_d, alu_src_d, mem_write_d, branch_d;
@@ -22,12 +25,23 @@ module top #(
     logic reg_write_m, mem_write_m, mem_write1_m, mem_write2_m, reg_write_w, access_m;
     logic [1:0] pc_ctrl_d, pc_ctrl_e, pc_sel_e;
     logic [2:0] imm_src_d, result_src_d, data_ctrl_d, branch_ctrl_d;
-    logic [2:0] result_src_e, data_ctrl_e, branch_ctrl_e, result_src_m, data_ctrl_m, data_ctrl1_m, data_ctrl2_m, result_src_w;
+    logic [2:0]
+        result_src_e, data_ctrl_e, branch_ctrl_e, result_src_m, data_ctrl_m, data_ctrl1_m, data_ctrl2_m, result_src_w;
     logic [3:0] alu_ctrl_d, alu_ctrl_e;
     // Datapath
     logic [DATA_WIDTH-1:0] rf_rd1_d, rf_rd2_d, rd1_d, rd2_d, imm_ext_d;
     logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
-    logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result1_m, write_data1_m, ex_result2_m, write_data2_m, ex_result_w, read_data_w, result_w;
+    logic [DATA_WIDTH-1:0]
+        ex_result_m,
+        write_data_m,
+        read_data_m,
+        ex_result1_m,
+        write_data1_m,
+        ex_result2_m,
+        write_data2_m,
+        ex_result_w,
+        read_data_w,
+        result_w;
     logic [DATA_WIDTH-1:0] memory_data_m, memory_data1_m, memory_data2_m, memory_data_w, load_data_w;
     logic trigger_address, trigger_address_w;
     // Hazard unit
@@ -60,8 +74,19 @@ module top #(
         .ADDRESS_WIDTH(12),
         .INIT_FILE    (INSTR_INIT_FILE)
     ) imem (
-        .a (pc_f),
-        .rd(instr_f)
+        .a       (imem_a),
+        .rd      (),
+        .rd_block(imem_line)
+    );
+
+    instruction_cache icache (
+        .clk  (clk),
+        .rst  (rst),
+        .addr (pc_f),
+        .out  (instr_f),
+        .stall(icache_stall),
+        .rd   (imem_line),
+        .a    (imem_a)
     );
 
     fd_register fd_reg (
@@ -231,25 +256,28 @@ module top #(
         .rd       (memory_data2_m)
     );
 
-        cache l_one (
-        .a          (ex_result_m),
-        .wd         (write_data_m),
-        .we         (mem_write_m && !rst && !trigger_address),
-        .data_ctrl  (data_ctrl_m),
-        .clk        (clk),
-        .rd         (memory_data1_m),
-        .mem_access ((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
-        .rd_valid   (1'b1),  // Falling edge memory is ready in the same cycle
-        .flush      (1'b0),
-        .data_out   (memory_data_m),
-        .D_a        (ex_result1_m),
-        .D_wd       (write_data1_m),
-        .D_we       (mem_write1_m),
+    cache l_one (
+        .a(ex_result_m),
+        .wd(write_data_m),
+        .we(mem_write_m && !rst && !trigger_address),
+        .data_ctrl(data_ctrl_m),
+        .clk(clk),
+        .rd(memory_data1_m),
+        .mem_access((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
+        .rd_valid(1'b1),  // Falling edge memory is ready in the same cycle
+        .flush(1'b0),
+        .data_out(memory_data_m),
+        .D_a(ex_result1_m),
+        .D_wd(write_data1_m),
+        .D_we(mem_write1_m),
         .D_data_ctrl(data_ctrl1_m),
-        .D_access   (access_m)
+        .D_access(access_m)
     );
 
-    cache #(.SET_LENGTH(4), .TAG_LENGTH(26)) l_two (
+    cache #(
+        .SET_LENGTH(4),
+        .TAG_LENGTH(26)
+    ) l_two (
         .a          (ex_result1_m),
         .wd         (write_data1_m),
         .we         (mem_write1_m),
@@ -303,23 +331,24 @@ module top #(
 
     // HAZARD UNIT -------------------------------------------------------------------------------------------------
     hazard_unit hu (
-        .Rs1D      (rs1_d),
-        .Rs2D      (rs2_d),
-        .Rs1E      (rs1_e),
-        .Rs2E      (rs2_e),
-        .RdE       (rd_e),
-        .ResultSrcE(result_src_e),
-        .PCSrcE    (pc_src_e),
-        .RdM       (rd_m),
-        .RegWriteM (reg_write_m),
-        .RdW       (rd_w),
-        .RegWriteW (reg_write_w),
-        .ForwardAE (forward_a_e),
-        .ForwardBE (forward_b_e),
-        .StallF    (stall_f),
-        .StallD    (stall_d),
-        .FlushD    (flush_d),
-        .FlushE    (flush_e)
+        .Rs1D       (rs1_d),
+        .Rs2D       (rs2_d),
+        .Rs1E       (rs1_e),
+        .Rs2E       (rs2_e),
+        .RdE        (rd_e),
+        .ResultSrcE (result_src_e),
+        .PCSrcE     (pc_src_e),
+        .ICacheStall(icache_stall),
+        .RdM        (rd_m),
+        .RegWriteM  (reg_write_m),
+        .RdW        (rd_w),
+        .RegWriteW  (reg_write_w),
+        .ForwardAE  (forward_a_e),
+        .ForwardBE  (forward_b_e),
+        .StallF     (stall_f),
+        .StallD     (stall_d),
+        .FlushD     (flush_d),
+        .FlushE     (flush_e)
     );
 
 endmodule

@@ -1,15 +1,16 @@
 module hazard_unit (
     input logic [4:0] Rs1D,
     Rs2D,
-    input logic [4:0] Rs1E,        // Source register from instruction in E stage
+    input logic [4:0] Rs1E,         // Source register from instruction in E stage
     Rs2E,  // Source register from instruction in E stage
     RdE,  // Load's destination register matches source operands of the instruction in the D stage
-    input logic [2:0] ResultSrcE,  // Indicates a lw is in the E stage
-    input logic       PCSrcE,      // Assertion to indicated that next PC should be taken from the PC target in E stage
-    input logic [4:0] RdM,         // Destination register from instruction M stage
-    input logic       RegWriteM,   // Will the destination register actually be written to from the M stage
-    input logic [4:0] RdW,         // Destination register from instruction W stage
-    input logic       RegWriteW,   // Will the destination register actually be written to from the W stage
+    input logic [2:0] ResultSrcE,   // Indicates a lw is in the E stage
+    input logic       PCSrcE,       // Assertion to indicated that next PC should be taken from the PC target in E stage
+    input logic       ICacheStall,  // I-cache is fetching a line from instruction memory
+    input logic [4:0] RdM,          // Destination register from instruction M stage
+    input logic       RegWriteM,    // Will the destination register actually be written to from the M stage
+    input logic [4:0] RdW,          // Destination register from instruction W stage
+    input logic       RegWriteW,    // Will the destination register actually be written to from the W stage
 
     output logic [1:0] ForwardAE,
     ForwardBE,
@@ -35,11 +36,12 @@ module hazard_unit (
     logic lwStall;  // Indicates when the pipeline should be stalled due to lw dependency
     assign lwStall = (ResultSrcE == 3'b001) && (RdE != 0) && ((RdE == Rs1D) || (RdE == Rs2D));
 
-    assign StallF  = lwStall;
+    assign StallF  = lwStall | (ICacheStall & ~PCSrcE);
     assign StallD  = lwStall;
 
     // Flushing (control hazards)
     // TODO: Branch prediction
     assign FlushD  = PCSrcE;
+    assign FlushD  = PCSrcE | (ICacheStall & ~lwStall);
     assign FlushE  = lwStall | PCSrcE;
 endmodule
