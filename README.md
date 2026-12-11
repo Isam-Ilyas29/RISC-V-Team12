@@ -24,12 +24,14 @@
 # Introduction
 
 ## Team Statement
+This is the repository for Group 12's IAC coursework. 
+
 ### Individual Statements
 | Name     | CID         | Username | Statement |   
 | -------- | ----------- | -------- | --------- |
-| Arjun Dangui    | 02557376    |  arjundanguigit        |     [Statement]    |
-| Phalgun Deevanapalli |      | PhalgunDeevanapalli| [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Phalgun_Deepanavalli.md) |
-| Isam Ilyas |     | Isam-Ilyas29 | [Statement] |
+| Arjun Dangui    | 02557376    |  arjundanguigit        |     [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Arjun_Dangui.md)    |
+| Phalgun Deevanapalli |   02684015   | PhalgunDeevanapalli| [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Phalgun_Deepanavalli.md) |
+| Isam Ilyas |   02626436  | Isam-Ilyas29 | [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Isam_Ilyas.md) |
 | Yusen Wen    | 02648843    | NXGYun | [Statement](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/Yusen_Wen.md) |
 
 
@@ -49,7 +51,7 @@
 
 | Deliverables    | Components   | Link to Branch |
 | -------- | ----------- | -------- |  
-| Base RISCV32I Single Cycle Processor |
+| Base RISCV32I Single Cycle Processor | 
 | Full RISCV32I Single Cycle Processor |
 | Pipelined Processor |
 | L2 PLRU 4 Way Set Associative Cache |
