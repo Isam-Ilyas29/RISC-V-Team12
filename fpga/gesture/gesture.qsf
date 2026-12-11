@@ -9,8 +9,9 @@ set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/alu.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/branch_unit.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/control_unit.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/data_mem.sv
-set_global_assignment -name PRE_FLOW_SCRIPT_FILE "quartus_sh:make_rom.tcl"
-set_global_assignment -name SYSTEMVERILOG_FILE gesture_rom.sv
+# Lets MAX 10 block RAM start with contents
+set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"
+set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/instr_mem.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/sign_extend.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_decode.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../../rtl/issue_lane.sv

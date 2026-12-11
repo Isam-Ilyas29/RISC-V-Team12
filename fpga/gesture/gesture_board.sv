@@ -38,7 +38,8 @@ module gesture_board (
     superscalar #(
         .GESTURE_IO(1),
         .RAM_BITS(9),
-        .RAM_INIT("")
+        .RAM_INIT(""),
+        .INSTR_INIT_FILE("gesture.hex")
     ) cpu (
         .clk(cpu_clk),
         .rst(reset),
