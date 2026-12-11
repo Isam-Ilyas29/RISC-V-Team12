@@ -1,5 +1,5 @@
 # Adds the PYNQ-Z1 wrapper, constraints and VIO core to the open project
-# Usage: source <path>/fpga/Superscalar/add_to_project.tcl, then use_program <name>
+# Usage: source <path>/fpga/Benchmarking/add_to_project.tcl, then use_program <name>
 
 set pynq_fpga_dir [file normalize [file dirname [info script]]]
 set pynq_rtl_dir  [file normalize [file join $pynq_fpga_dir .. .. rtl]]
