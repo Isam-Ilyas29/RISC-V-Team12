@@ -1,5 +1,9 @@
 <a id="readme-top"></a>
 
+# RISCV Team 12 IAC Coursework- Superscalar, Machine Learning Gesture Mapping and 2D LIDAR SLAM 
+
+![test](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/tb/reference/Screenshot%20From%202026-12-11%2020-40-35.png)
+![test](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/tb/reference/Screenshot%20From%202026-12-11%2020-54-34.png)
 # Table of Contents
 
 <details>
@@ -23,6 +27,7 @@
 
 # Introduction
 
+
 ## Team Statement
 This is the repository for Group 12's IAC coursework.  
 
@@ -38,10 +43,12 @@ This is the repository for Group 12's IAC coursework.
 # Top Level 
 
 ## Base RISCV32I Single Cycle Processor
+![Test](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/RV32I%20CPU%20Single%20Cycle%20Block%20Diagram/TOP/main.png)
 ## Full RISCV32I Single Cycle Processor
 ## Pipelined Processor
 ## L2 PLRU 4 Way Set Associative Cache
 ## Superscalar
+![Test](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/RV32I%20CPU%20Pipelined%20Superscalar%20Block%20Diagram/pipelined_superscalar_cpu.png)
 ## ML Gesture Detection
 ## LIDAR/ SLAM
 
