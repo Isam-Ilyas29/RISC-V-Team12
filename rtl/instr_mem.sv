@@ -3,8 +3,7 @@ module instr_mem #(
     parameter INIT_FILE = "program.hex"
 ) (
     input  logic [31:0] a,  // Same width as PC
-    output logic [31:0] rd,
-    output logic [31:0] rd_next  // Next instruction, for dual issue
+    output logic [31:0] rd
 );
 
     logic [7:0] instr_array[2**ADDRESS_WIDTH-1 : 0];

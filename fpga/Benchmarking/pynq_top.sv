@@ -1,7 +1,7 @@
-// PYNQ-Z1 wrapper for the superscalar CPU (superscalar.sv)
+// PYNQ-Z1 wrapper for the pipelined CPU (top.sv)
 // btn0 = reset, btn1 = trigger, sw0 = fast/slow clock
 // LEDs show a nibble of a0, picked by btn3 and sw1
-// VIO probes: elapsed_us, cpu_cycles, {timed, timing}, instructions
+// VIO probes: elapsed_us, cpu_cycles, {timed, timing}
 module pynq_top #(
     parameter INSTR_INIT_FILE = "program.hex",
     parameter DATA_INIT_FILE  = "",
@@ -40,7 +40,7 @@ module pynq_top #(
         .CLKIN1_PERIOD   (8.0),
         .CLKFBOUT_MULT_F (8.0),
         .DIVCLK_DIVIDE   (1),
-        .CLKOUT0_DIVIDE_F(18.0),
+        .CLKOUT0_DIVIDE_F(20.0),
         .CLKOUT1_DIVIDE  (10)
     ) mmcm (
         .CLKIN1   (sysclk),
@@ -112,27 +112,24 @@ module pynq_top #(
 
     // CPU
     logic [31:0] a0;
-    logic [1:0]  issue_count;  // Instructions completed this cycle
 
-    superscalar #(
+    top #(
         .INSTR_INIT_FILE(INSTR_INIT_FILE),
-        .RAM_INIT       (DATA_INIT_FILE)
+        .DATA_INIT_FILE (DATA_INIT_FILE)
     ) cpu (
-        .clk         (clk_cpu),
-        .rst         (cpu_rst),
-        .trigger     (btn_trigger),
-        .a0          (a0),
-        .issue_pc    (),
-        .issue_count (issue_count),
-        .host_pending(1'b0),  // Gesture demo ports, unused here
-        .host_word   ('0),
-        .host_reply  (),
-        .reply_word  ()
+        .clk     (clk_cpu),
+        .rst     (cpu_rst),
+        .trigger (btn_trigger),
+        .a0      (a0),
+        .io_addr (),  // SLAM accelerator ports, unused here
+        .io_wdata(),
+        .io_we   (),
+        .io_rdata('0)
     );
 
     // Execution timer
     logic timing = 1'b0, timed = 1'b0, finished;
-    logic [31:0] cpu_cycles = '0, instructions = '0;
+    logic [31:0] cpu_cycles = '0;
 
     assign finished = a0 == 32'h0000_FFFF || a0[31:4] == 28'h000_0555;
 
@@ -141,14 +138,10 @@ module pynq_top #(
             timing     <= 1'b0;
             timed      <= 1'b0;
             cpu_cycles <= '0;
-            instructions <= '0;
         end else if (!timing && !timed) begin
             timing <= btn_trigger;  // Start when the button is pressed
         end else if (timing) begin
-            if (cpu_ce) begin
-                cpu_cycles   <= cpu_cycles + 1'b1;
-                instructions <= instructions + 32'(issue_count);
-            end
+            if (cpu_ce) cpu_cycles <= cpu_cycles + 1'b1;
             if (finished) begin
                 timing <= 1'b0;
                 timed  <= 1'b1;
@@ -194,8 +187,7 @@ module pynq_top #(
         .clk      (clk_timer),
         .probe_in0(elapsed_us),
         .probe_in1(cpu_cycles),
-        .probe_in2({timed_t, timing_t}),
-        .probe_in3(instructions)
+        .probe_in2({timed_t, timing_t})
     );
 `endif
 

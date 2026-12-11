@@ -8,9 +8,6 @@
   parse FILE          Parse a raw capture from a real LD19 (binary bytes) and
                       report packets, CRC errors and the first few points.
                       Use this to confirm the CRC on your own sensor.
-  capture PORT FILE [SECONDS]
-                      Record raw LD19 bytes from a USB-serial adapter
-                      (needs pyserial: pip install pyserial).
 
 The angle interpolation and revolution logic copy the RTL exactly, so the
 comparison is bit-for-bit.
@@ -20,7 +17,6 @@ import math
 import random
 import sys
 
-import pc_link
 from pathlib import Path
 
 HEADER, VER_LEN = 0x54, 0x2C
@@ -171,12 +167,6 @@ def read_rows(path):
     return [tuple(int(x) for x in line.split()) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
-def tx_points(raw):
-    """The point frames sent to the PC (other frame types are skipped)."""
-    frames, bad = pc_link.decode(raw)
-    return [f for t, f in frames if t == pc_link.POINT], bad
-
-
 def cmd_check(outdir):
     out = Path(outdir)
     failures = 0
@@ -195,12 +185,6 @@ def cmd_check(outdir):
 
     compare("framer points", read_rows(out / "sim_points.txt"), read_rows(out / "expected_points.txt"))
     compare("revolutions", read_rows(out / "sim_scans.txt"), read_rows(out / "expected_scans.txt"))
-    raw = bytes(int(x, 16) for x in (out / "sim_tx.hex").read_text().split())
-    pts, bad = tx_points(raw)
-    compare("points sent to PC", pts, read_rows(out / "expected_points.txt"))
-    if bad:
-        failures += 1
-        print(f"FAIL  {bad} bad frames on the PC link")
     compare("LCD text", (out / "sim_lcd.txt").read_text().splitlines(),
             (out / "expected_lcd.txt").read_text().splitlines())
     print("ALL PASS" if failures == 0 else f"{failures} FAILURE(S)")
@@ -232,16 +216,6 @@ def cmd_parse(path):
         print("No good packets: check baud rate (230400) and wiring, or the CRC may be wrong.")
 
 
-def cmd_capture(port, path, seconds=5.0):
-    import time
-    import serial  # pip install pyserial
-    with serial.Serial(port, 230400, timeout=0.1) as s, open(path, "wb") as f:
-        end = time.time() + seconds
-        while time.time() < end:
-            f.write(s.read(4096))
-    print(f"Saved to {path}; check it with: {sys.argv[0]} parse {path}")
-
-
 if __name__ == "__main__":
     args = sys.argv[1:]
     if len(args) >= 2 and args[0] == "gen":
@@ -250,8 +224,6 @@ if __name__ == "__main__":
         sys.exit(0 if cmd_check(args[1]) else 1)
     elif len(args) >= 2 and args[0] == "parse":
         cmd_parse(args[1])
-    elif len(args) >= 3 and args[0] == "capture":
-        cmd_capture(args[1], args[2], float(args[3]) if len(args) > 3 else 5.0)
     else:
         print(__doc__)
         sys.exit(1)

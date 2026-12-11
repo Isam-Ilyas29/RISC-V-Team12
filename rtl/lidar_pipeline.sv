@@ -1,3 +1,8 @@
+// Stage 1 LiDAR pipeline, entirely in hardware:
+//
+//   LD19 TX pin -> uart_rx -> RX FIFO -> ld19_framer (header hunt, CRC-8, resync,
+//   angle interpolation) -> point stream -> scan_nearest (per-revolution minimum)
+// The point stream also goes to the SLAM blocks (in slam_top).
 module lidar_pipeline #(
     parameter int CLK_HZ     = 125_000_000,
     parameter int LIDAR_BAUD = 230_400,
@@ -5,7 +10,7 @@ module lidar_pipeline #(
 ) (
     input  logic        clk,
     input  logic        rst,
-    input  logic        lidar_rx,
+    input  logic        lidar_rx,       // From the LD19's TX pin
 
     // Point stream
     output logic        pt_valid,
@@ -29,7 +34,7 @@ module lidar_pipeline #(
     output logic        rx_overflow
 );
 
-    // UART receiver
+    // --- UART receiver ---
     logic [7:0] rx_byte;
     logic       rx_valid, rx_frame_err;
 
@@ -41,7 +46,7 @@ module lidar_pipeline #(
         .frame_err(rx_frame_err)
     );
 
-    // RX FIFO
+    // --- RX FIFO ---
     logic [7:0] fifo_byte;
     logic       fifo_empty, fifo_pop;
 
@@ -58,7 +63,7 @@ module lidar_pipeline #(
         .overflow(rx_overflow)
     );
 
-    // Framer
+    // --- Framer ---
     logic framer_ready, crc_err_pulse;
     assign fifo_pop = framer_ready && !fifo_empty;
 
@@ -76,14 +81,14 @@ module lidar_pipeline #(
         .crc_err_count
     );
 
-    //Per-revolution nearest point
+    // --- Per-revolution nearest point ---
     scan_nearest nearest (
         .clk, .rst,
         .pt_valid, .pt_angle, .pt_dist, .pt_intensity,
         .scan_done, .nearest_valid, .nearest_dist, .nearest_angle, .scan_points
     );
 
-    // Errors
+    // --- Sticky error flags ---
     always_ff @(posedge clk) begin
         if (rst) begin
             crc_err_seen   <= 1'b0;

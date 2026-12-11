@@ -1,5 +1,31 @@
-// SLAM accelerator, driven by the RISC-V CPU
-// Registers:
+// SLAM accelerator, driven by the RISC-V CPU through memory-mapped registers.
+//
+// The CPU (lidar/sw/slam_loop.s) runs the SLAM loop for each scan:
+//   1. Wait for SCAN_PENDING, read the scan's end-of-revolution yaw and predict
+//      the heading from the gyro.
+//   2. For each heading candidate around the prediction: write HEADING and
+//      CMD_MATCH, wait for BUSY to clear, read the best score and offset.
+//      (Skipped for the first scan, which defines the map frame.)
+//   3. Decide: accept the best match if it averages at least MIN_AVG_SCORE per
+//      point, else keep the prediction. Update the pose registers.
+//   4. Write HEADING and CMD_MAP, wait for BUSY to clear.
+//   5. Write the pose to publish, then PUBLISH (pose_valid; releases the scan).
+//
+// This hardware does the parts that touch every point or every map cell:
+//   CMD_MATCH  rotate every 2^MATCH_SUB_LOG2-th point by HEADING, place it at
+//              POSE_X/POSE_Y in map cells, then score every x/y offset in a
+//              (2*XY_STEPS+1)^2 window by summing the map cells the points land
+//              on. Keeps the highest (the first one found, in the order dy, dx).
+//   CMD_MAP    trace a Bresenham ray from the robot's cell to each point's cell
+//              (points rotated by HEADING); cells along the ray lose CELL_MISS,
+//              the end cell gains CELL_HIT (saturating), 3 cycles per cell.
+//
+// The map is one 64 KB block RAM (one byte per cell), cleared to CELL_UNKNOWN
+// after reset. While no scan is being processed (map_idle), map_rd_addr reads
+// it, with the data on map_rd_data one cycle later. CPU + accelerator together
+// are bit-exact with slam_model.py.
+//
+// Registers, as offsets in the CPU's I/O window at 0x0002_0000 (lw / sw only):
 //   0x100 R   STATUS        bit 0 SCAN_PENDING, bit 1 BUSY
 //   0x104 R   SCAN_COUNT    points in the pending scan
 //   0x108 R   SCAN_YAW_END  gyro yaw[31:16] when the revolution ended
@@ -43,7 +69,7 @@ module slam_accel
     input  logic        io_we,
     output logic [31:0] io_rdata,
 
-    // Pose
+    // Pose, published by the CPU after each scan
     output logic               pose_valid,
     output logic        [15:0] pose_index,
     output logic signed [31:0] pose_x,      // mm
@@ -55,7 +81,12 @@ module slam_accel
     // Map read port (valid while map_idle)
     output logic        map_idle,
     input  logic [2*GRID_BITS-1:0] map_rd_addr,
-    output logic [7:0]  map_rd_data
+    output logic [7:0]  map_rd_data,
+
+    // Every map write, for a copy (the HDMI display)
+    output logic        map_wr_en,
+    output logic [2*GRID_BITS-1:0] map_wr_addr,
+    output logic [7:0]  map_wr_data
 );
 
     localparam int SUB     = 1 << MATCH_SUB_LOG2;
@@ -78,6 +109,9 @@ module slam_accel
     } state_t;
     state_t state;
 
+    // ------------------------------------------------------------
+    // Memories
+    // ------------------------------------------------------------
     // Map
     logic [7:0]    map_mem[GRID*GRID];
     logic [AW-1:0] m_addr;
@@ -88,8 +122,11 @@ module slam_accel
         m_rdata <= map_mem[m_addr];
     end
     assign map_rd_data = m_rdata;
+    assign map_wr_en   = m_we;
+    assign map_wr_addr = m_addr;
+    assign map_wr_data = m_wdata;
 
-    // Rotated points
+    // Rotated points of the current heading: {cy, cx}
     logic [31:0] rot_mem[ROT_CAP];
     logic [$clog2(ROT_CAP)-1:0] rb_waddr, rb_raddr;
     logic        rb_we;
@@ -99,7 +136,9 @@ module slam_accel
         rb_rdata <= rot_mem[rb_raddr];
     end
 
+    // ------------------------------------------------------------
     // Rotator
+    // ------------------------------------------------------------
     logic               rot_in_valid, rot_out_valid;
     logic        [15:0] rot_phi;
     logic signed [31:0] px, py;
@@ -108,7 +147,10 @@ module slam_accel
         .out_valid(rot_out_valid), .px, .py
     );
 
+    // ------------------------------------------------------------
     // State
+    // ------------------------------------------------------------
+    // The pending scan, from scan_builder until the CPU publishes its pose
     logic                   pending, bank;
     logic [SCAN_CAP_LOG2:0] count, k;
     logic [15:0]            yaw_end;
@@ -120,7 +162,7 @@ module slam_accel
     assign map_idle = ready;
 
     // Matcher
-    logic signed [2:0]  sdx, sdy;
+    logic signed [2:0]  sdx, sdy;             // -3..3 (XY_STEPS <= 3)
     logic [$clog2(ROT_CAP):0] rcount, issue;
     logic               v0, v1, v2;
     logic [AW-1:0]      score_addr;
@@ -128,7 +170,7 @@ module slam_accel
     logic               best_valid;
     logic signed [2:0]  best_dx, best_dy;
 
-    // Mapper
+    // Mapper (Bresenham). Cells are 16-bit, so the error term fits in 20 bits.
     logic signed [15:0] rx, ry, cx, cy, ex, ey;
     logic signed [19:0] bdx, bdy, err;
     logic signed [15:0] sx, sy;
@@ -141,6 +183,9 @@ module slam_accel
     assign p_dist     = scan_rd_data[15:0];
     assign p_in_range = (p_dist >= 16'(MIN_RANGE_MM)) && (p_dist <= 16'(MAX_RANGE_MM));
 
+    // Cell of the rotated point: ((pose + p) >>> CELL_SHIFT) + ORIGIN, as 16 bits.
+    // Computed as (pose + p + (ORIGIN << CELL_SHIFT)) >>> CELL_SHIFT, which is the
+    // same, registered in ROT_WAIT and used in CELL.
     logic signed [31:0] wx_q, wy_q;
     logic signed [15:0] pcx, pcy;
     assign pcx = 16'(wx_q >>> CELL_SHIFT);
@@ -150,10 +195,12 @@ module slam_accel
         return v >= 0 && v < GRID;
     endfunction
 
+    // Score pipeline stage 1: the offset cell of a stored point
     logic signed [16:0] sc_x, sc_y;
     assign sc_x = 17'($signed(rb_rdata[15:0])) + 17'(sdx);
     assign sc_y = 17'($signed(rb_rdata[31:16])) + 17'(sdy);
 
+    // Bresenham step
     logic signed [20:0] e2;
     logic signed [19:0] err_n;
     logic signed [15:0] cx_n, cy_n;
@@ -175,6 +222,9 @@ module slam_accel
     logic [SCAN_CAP_LOG2:0] k_next;
     assign k_next = k + (mapping ? (SCAN_CAP_LOG2+1)'(1) : (SCAN_CAP_LOG2+1)'(SUB));
 
+    // ------------------------------------------------------------
+    // CPU register reads (no side effects)
+    // ------------------------------------------------------------
     always_comb begin
         case (io_addr)
             R_STATUS:       io_rdata = {30'b0, state != IDLE, pending};
@@ -202,6 +252,9 @@ module slam_accel
     assign cmd_match = io_we && io_addr == R_CMD && io_wdata == CMD_MATCH;
     assign cmd_map   = io_we && io_addr == R_CMD && io_wdata == CMD_MAP;
 
+    // ------------------------------------------------------------
+    // Memory port muxes
+    // ------------------------------------------------------------
     always_comb begin
         scan_rd_addr = {bank, k[SCAN_CAP_LOG2-1:0]};
         rot_in_valid = (state == RD_WAIT) && p_in_range;
@@ -226,6 +279,9 @@ module slam_accel
         endcase
     end
 
+    // ------------------------------------------------------------
+    // CPU register writes and the scan hand-over
+    // ------------------------------------------------------------
     always_ff @(posedge clk) begin
         pose_valid <= 1'b0;
         if (rst) begin
@@ -279,6 +335,7 @@ module slam_accel
             rcount     <= '0;
             v0 <= 1'b0; v1 <= 1'b0; v2 <= 1'b0;
         end else begin
+            // Score pipeline (runs in SCORE): read point -> offset cell -> read map -> add
             v0 <= 1'b0;
             v1 <= v0 && in_grid(sc_x) && in_grid(sc_y);
             score_addr <= {sc_y[GRID_BITS-1:0], sc_x[GRID_BITS-1:0]};
@@ -296,7 +353,7 @@ module slam_accel
                     if (pending && cmd_map)   state <= MAP_INIT;
                 end
 
-                // Matching 
+                // ---------------- Matching (one heading) ----------------
                 ANGLE: begin
                     k          <= '0;
                     rcount     <= '0;
@@ -330,10 +387,11 @@ module slam_accel
 
                 CELL: begin
                     if (!mapping) begin
-                        rcount <= rcount + 1'b1;       
+                        rcount <= rcount + 1'b1;          // Stored by rb_we this cycle
                         k      <= k_next;
                         state  <= (k_next >= count) ? SCORE : RD;
                     end else begin
+                        // Start the ray from the robot to this point
                         ex  <= pcx;
                         ey  <= pcy;
                         cx  <= rx;
@@ -374,11 +432,11 @@ module slam_accel
                     else begin
                         sdx <= -3'(XY_STEPS);
                         if (sdy != 3'(XY_STEPS)) sdy <= sdy + 1'b1;
-                        else state <= IDLE;  
+                        else state <= IDLE;       // Window done: results for the CPU
                     end
                 end
 
-                // Mapping
+                // ---------------- Mapping ----------------
                 MAP_INIT: begin
                     rx      <= 16'((pose_x >>> CELL_SHIFT) + ORIGIN);
                     ry      <= 16'((pose_y >>> CELL_SHIFT) + ORIGIN);
@@ -398,6 +456,7 @@ module slam_accel
                     if (at_end && !cur_in_grid) k <= k_next;
                 end
 
+                // Read-modify-write of one cell over three cycles (read, modify, write)
                 MODIFY: begin
                     if (at_end) begin
                         cell_new <= (m_rdata < 8'(255 - CELL_HIT)) ? m_rdata + 8'(CELL_HIT) : 8'd255;
@@ -425,6 +484,7 @@ module slam_accel
         end
     end
 
+    // After a ray: the next point, or done
     function automatic state_t next_point();
         return (k_next >= count) ? IDLE : RD;
     endfunction

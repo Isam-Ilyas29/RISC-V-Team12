@@ -1,13 +1,14 @@
 
 module top #(
     parameter DATA_WIDTH = 32,
+    parameter DATA_MEM_ADDR_WIDTH = 17,         // data memory size = 2^this bytes (17 = 128 KiB)
     parameter INSTR_INIT_FILE = "program.hex",  // program, as bytes from 0xBFC00000
     parameter DATA_INIT_FILE = "data.hex"       // initial data memory bytes ("" for none)
 ) (
     input  logic                  clk,
     input  logic                  rst,
     input  logic                  trigger,
-    output logic [DATA_WIDTH-1:0] a0
+    output logic [DATA_WIDTH-1:0] a0,
     // Memory-mapped I/O (SLAM accelerator registers)
     output logic [15:0]           io_addr,
     output logic [DATA_WIDTH-1:0] io_wdata,
@@ -43,11 +44,11 @@ module top #(
     // The button value goes through the M -> W register; the RAM's read data
     // comes out of the RAM's own output register in W (see data_mem).
     assign trigger_address = ex_result_m == 32'h00020000;
-    assign io_address = alu_result[31:16] == 16'h0002 && !trigger_address;
-    assign read_data_m = {{(DATA_WIDTH - 1) {1'b0}}, trigger};
-    assign io_addr = alu_result[15:0];
-    assign io_wdata = rd2;
-    assign io_we = mem_write && !rst && io_address;
+    assign io_address = ex_result_m[31:16] == 16'h0002 && !trigger_address;
+    assign read_data_m = trigger_address ? {{(DATA_WIDTH - 1) {1'b0}}, trigger} : io_rdata;
+    assign io_addr = ex_result_m[15:0];
+    assign io_wdata = write_data_m;
+    assign io_we = mem_write_m && !rst && io_address;
 
     // Next PC: PC+4 / PCE+imm (branch, jal) / ALU result (jalr), decided in Execute
     program_counter pc_unit (
@@ -228,7 +229,7 @@ module top #(
 
     //4 way associative write through cache, with 2 stages
     data_mem #(
-        .ADDRESS_WIDTH(17),
+        .ADDRESS_WIDTH(DATA_MEM_ADDR_WIDTH),
         .INIT_FILE    (DATA_INIT_FILE),
         .FALLING_EDGE (1)
     ) dmem (
@@ -243,11 +244,11 @@ module top #(
         cache l_one (
         .a          (ex_result_m),
         .wd         (write_data_m),
-        .we         (mem_write_m && !rst && !trigger_address),
+        .we         (mem_write_m && !rst && !trigger_address && !io_address),
         .data_ctrl  (data_ctrl_m),
         .clk        (clk),
         .rd         (memory_data1_m),
-        .mem_access ((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address),
+        .mem_access ((mem_write_m || result_src_m == 3'b001) && !rst && !trigger_address && !io_address),
         .data_out   (memory_data_m),
         .D_a        (ex_result1_m),
         .D_wd       (write_data1_m),
@@ -275,7 +276,7 @@ module top #(
 
     // Cache output goes to W in step with the M -> W register
     always_ff @(posedge clk) begin
-        trigger_address_w <= trigger_address;
+        trigger_address_w <= trigger_address || io_address;  // either one bypasses the cache
         memory_data_w     <= memory_data_m;
     end
 

@@ -22,14 +22,13 @@ create_project -force rv32i_pynq $build_dir -part xc7z020clg400-1
 add_files [glob [file join $rtl_dir *.sv]]
 add_files [file join $script_dir pynq_top.sv]
 set_property file_type SystemVerilog [get_files *.sv]
-add_files [file join $rtl_dir issue_types.svh]
-set_property file_type {Verilog Header} [get_files issue_types.svh]
-set_property include_dirs [list $rtl_dir] [current_fileset]
 add_files -fileset constrs_1 [file join $script_dir pynq_z1.xdc]
 set_property top pynq_top [current_fileset]
 source [file join $script_dir vio_timer.tcl]
 
 # Program files
+source [file join $script_dir split_data.tcl]
+if {$data ne ""} { split_data $data }
 set generics "INSTR_INIT_FILE=\"$prog\""
 if {$data ne ""} { append generics " DATA_INIT_FILE=\"$data\"" }
 set_property generic $generics [current_fileset]

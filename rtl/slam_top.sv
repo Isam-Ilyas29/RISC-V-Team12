@@ -7,10 +7,11 @@
 // the hardware it talks to in step.
 //
 //   LD19 TX   -> lidar_rx (Pmod JB pin 1)
-//   pc_tx     -> USB-serial adapter RX (Pmod JB pin 2), 921600 baud, optional
 //   IMU       -> imu_scl / imu_sda (Pmod JB pins 3 / 4), any I2C IMU described
 //                in lidar/src/imu_config_pkg.sv
 //   LCD       -> Pmod JA (same wiring as the F1 reaction timer)
+//   HDMI OUT  -> any monitor: the map, the robot and the LCD pages, 640 x 480
+//                (hdmi_video.sv). Needs CLK_HZ = 25 MHz, the pixel clock.
 //
 //   btn[1]    next LCD page (LiDAR -> SLAM pose -> IMU)
 //   btn[2]    restart SLAM (clear the map, pose back to 0,0,0)
@@ -34,14 +35,12 @@ module slam_top
     parameter int CLK_HZ     = 25_000_000,       // System clock (made by the MMCM)
     parameter bit USE_MMCM   = 1,                // 0: CLK125MHZ is the system clock (simulation)
     parameter int LIDAR_BAUD = 230_400,
-    parameter int PC_BAUD    = 921_600,
     parameter string SIN_FILE     = "sincos_q14.hex",
     parameter string PROGRAM_FILE = "slam_cpu.hex"   // The CPU's SLAM program
 ) (
     input  logic       CLK125MHZ,
     input  logic [3:0] btn,
     input  logic       lidar_rx,
-    output logic       pc_tx,
     inout  wire        imu_scl,
     inout  wire        imu_sda,
     output logic [3:0] led,
@@ -53,32 +52,42 @@ module slam_top
     output logic       led5_b,
     output logic       lcd_rs,
     output logic       lcd_e,
-    output logic [3:0] lcd_d
+    output logic [3:0] lcd_d,
+    output logic       hdmi_tx_clk_p,
+    output logic       hdmi_tx_clk_n,
+    output logic [2:0] hdmi_tx_d_p,
+    output logic [2:0] hdmi_tx_d_n
 );
 
     // ----------------------------------------------------------------
-    // System clock: 125 MHz x 8 / (1000 MHz / CLK_HZ), 25 MHz by default
+    // System clock: 125 MHz x 8 / (1000 MHz / CLK_HZ), 25 MHz by default.
+    // clk_x5 (5 x CLK_HZ) shifts out the HDMI bits; the system clock is also
+    // the HDMI pixel clock.
     // ----------------------------------------------------------------
-    logic clk, clk_locked;
+    logic clk, clk_x5, clk_locked;
 
     if (USE_MMCM) begin : g_mmcm
         localparam real OUT_DIVIDE = 1_000_000_000.0 / CLK_HZ;  // VCO at 1000 MHz
-        logic clk_fb, clk_unbuf;
+        localparam int  X5_DIVIDE  = 1_000_000_000 / (5 * CLK_HZ);
+        logic clk_fb, clk_unbuf, clk_x5_unbuf;
         MMCME2_BASE #(
             .CLKIN1_PERIOD   (8.0),
             .CLKFBOUT_MULT_F (8.0),
             .DIVCLK_DIVIDE   (1),
-            .CLKOUT0_DIVIDE_F(OUT_DIVIDE)
+            .CLKOUT0_DIVIDE_F(OUT_DIVIDE),
+            .CLKOUT1_DIVIDE  (X5_DIVIDE)
         ) mmcm (
             .CLKIN1(CLK125MHZ), .CLKFBIN(clk_fb), .CLKFBOUT(clk_fb),
-            .CLKOUT0(clk_unbuf), .LOCKED(clk_locked),
+            .CLKOUT0(clk_unbuf), .CLKOUT1(clk_x5_unbuf), .LOCKED(clk_locked),
             .RST(1'b0), .PWRDWN(1'b0),
-            .CLKFBOUTB(), .CLKOUT0B(), .CLKOUT1(), .CLKOUT1B(), .CLKOUT2(), .CLKOUT2B(),
+            .CLKFBOUTB(), .CLKOUT0B(), .CLKOUT1B(), .CLKOUT2(), .CLKOUT2B(),
             .CLKOUT3(), .CLKOUT3B(), .CLKOUT4(), .CLKOUT5(), .CLKOUT6()
         );
-        BUFG clk_buf (.I(clk_unbuf), .O(clk));
+        BUFG clk_buf    (.I(clk_unbuf),    .O(clk));
+        BUFG clk_x5_buf (.I(clk_x5_unbuf), .O(clk_x5));
     end else begin : g_direct
         assign clk        = CLK125MHZ;
+        assign clk_x5     = 1'b0;
         assign clk_locked = 1'b1;
     end
 
@@ -132,7 +141,7 @@ module slam_top
     logic [ 7:0] pt_intensity;
     logic        scan_done, nearest_valid, good_pulse;
     logic [15:0] nearest_dist, nearest_angle, scan_points, good_count, crc_err_count;
-    logic        crc_err_seen, frame_err_seen, rx_overflow, tx_overflow;
+    logic        crc_err_seen, frame_err_seen, rx_overflow;
 
     lidar_pipeline #(.CLK_HZ(CLK_HZ), .LIDAR_BAUD(LIDAR_BAUD)) pipe (
         .clk, .rst, .lidar_rx,
@@ -170,9 +179,6 @@ module slam_top
 
     timebase #(.CLK_HZ(CLK_HZ)) timer (.clk, .rst, .time_us);
 
-    // IMU frame to the PC once the yaw has been updated for this sample
-    logic [2:0] imu_sample_d = '0;
-    always_ff @(posedge clk) imu_sample_d <= {imu_sample_d[1:0], imu_sample};
 
     // ----------------------------------------------------------------
     // Stage 3: SLAM
@@ -188,6 +194,9 @@ module slam_top
     logic        [31:0] pose_score;
     logic [2*GRID_BITS-1:0] map_rd_addr;
     logic [7:0]  map_rd_data;
+    logic        map_wr_en;
+    logic [2*GRID_BITS-1:0] map_wr_addr;
+    logic [7:0]  map_wr_data;
 
     scan_builder builder (
         .clk, .rst(slam_rst), .pt_valid, .pt_angle, .pt_dist, .yaw,
@@ -200,7 +209,8 @@ module slam_top
         .clk, .rst(slam_rst), .ready(core_ready),
         .scan_start, .scan_bank, .scan_count, .scan_yaw_end, .scan_rd_addr, .scan_rd_data,
         .pose_valid, .pose_index, .pose_x, .pose_y, .pose_theta, .pose_score, .pose_matched,
-        .map_idle, .map_rd_addr, .map_rd_data
+        .map_idle, .map_rd_addr, .map_rd_data,
+        .map_wr_en, .map_wr_addr, .map_wr_data
     );
 
     logic have_pose = 1'b0;
@@ -209,17 +219,8 @@ module slam_top
         else if (pose_valid) have_pose <= 1'b1;
     end
 
-    // ----------------------------------------------------------------
-    // PC link: points, poses, IMU samples and the map
-    // ----------------------------------------------------------------
-    pc_link #(.CLK_HZ(CLK_HZ), .BAUD(PC_BAUD)) link (
-        .clk, .rst,
-        .pt_valid, .pt_angle, .pt_dist, .pt_intensity,
-        .pose_valid, .pose_index, .pose_x, .pose_y, .pose_theta, .pose_score, .pose_matched,
-        .imu_valid(imu_sample_d[2]), .imu_time_us(time_us), .ax, .ay, .az, .gx, .gy, .gz, .yaw,
-        .map_enable(have_pose), .map_idle, .map_rd_addr, .map_rd_data,
-        .tx(pc_tx), .overflow(tx_overflow)
-    );
+    // The SLAM core's map read port is not used: the HDMI display keeps its own copy
+    assign map_rd_addr = '0;
 
     // ----------------------------------------------------------------
     // Data watchdog: "no data" if no good packet for one second
@@ -326,43 +327,50 @@ module slam_top
                       ".", digit_char(angle_bcd, 1, 1)};
     end
 
+    // The three pages' text. The LCD shows one page (BTN1); HDMI shows all three.
+    logic [127:0] lidar_l1, lidar_l2, slam_l1, slam_l2, imu_l1, imu_l2;
+    always_comb begin
+        // SLAM pose
+        if (!have_pose) begin
+            slam_l1 = "SLAM: waiting   ";
+            slam_l2 = "for first scan  ";
+        end else begin
+            slam_l1 = {"X", pose_x[31] ? "-" : "+", four_digits(x_bcd),
+                       " Y", pose_y[31] ? "-" : "+", four_digits(y_bcd), " cm"};
+            slam_l2 = {"Hdg ", degrees(hdg_bcd), " #", four_digits(n_bcd), pose_matched ? "M" : "-"};
+        end
+
+        // IMU
+        imu_l1 = {"Yaw ", degrees(yaw_bcd), " deg   "};
+        if (whoami_err)      imu_l2 = "IMU: wrong ID   ";
+        else if (!imu_ready) imu_l2 = "IMU: no reply   ";
+        else if (!cal_done)  imu_l2 = "IMU: hold still ";
+        else imu_l2 = {"Samples ", digit_char(imu_n_bcd, 4, 0), digit_char(imu_n_bcd, 3, 0),
+                       digit_char(imu_n_bcd, 2, 0), digit_char(imu_n_bcd, 1, 0),
+                       digit_char(imu_n_bcd, 0, 0), "   "};
+
+        // LiDAR
+        if (no_data) begin
+            lidar_l1 = "LD19: no data   ";
+            lidar_l2 = "Check RX wiring ";
+        end else if (!have_scan) begin
+            lidar_l1 = "LD19: scanning..";
+            lidar_l2 = "                ";
+        end else if (!show_valid) begin
+            lidar_l1 = "Near:   --- mm  ";
+            lidar_l2 = "Nothing in range";
+        end else begin
+            lidar_l1 = {"Near: ", dist_text, " mm  "};
+            lidar_l2 = {"At: ", angle_text, " deg   "};
+        end
+    end
+
     logic [127:0] line1, line2;
     always_comb begin
         case (page)
-            2'd1: begin                                     // SLAM pose
-                if (!have_pose) begin
-                    line1 = "SLAM: waiting   ";
-                    line2 = "for first scan  ";
-                end else begin
-                    line1 = {"X", pose_x[31] ? "-" : "+", four_digits(x_bcd),
-                             " Y", pose_y[31] ? "-" : "+", four_digits(y_bcd), " cm"};
-                    line2 = {"Hdg ", degrees(hdg_bcd), " #", four_digits(n_bcd), pose_matched ? "M" : "-"};
-                end
-            end
-            2'd2: begin                                     // IMU
-                line1 = {"Yaw ", degrees(yaw_bcd), " deg   "};
-                if (whoami_err)      line2 = "IMU: wrong ID   ";
-                else if (!imu_ready) line2 = "IMU: no reply   ";
-                else if (!cal_done)  line2 = "IMU: hold still ";
-                else line2 = {"Samples ", digit_char(imu_n_bcd, 4, 0), digit_char(imu_n_bcd, 3, 0),
-                              digit_char(imu_n_bcd, 2, 0), digit_char(imu_n_bcd, 1, 0),
-                              digit_char(imu_n_bcd, 0, 0), "   "};
-            end
-            default: begin                                  // LiDAR
-                if (no_data) begin
-                    line1 = "LD19: no data   ";
-                    line2 = "Check RX wiring ";
-                end else if (!have_scan) begin
-                    line1 = "LD19: scanning..";
-                    line2 = "                ";
-                end else if (!show_valid) begin
-                    line1 = "Near:   --- mm  ";
-                    line2 = "Nothing in range";
-                end else begin
-                    line1 = {"Near: ", dist_text, " mm  "};
-                    line2 = {"At: ", angle_text, " deg   "};
-                end
-            end
+            2'd1:    begin line1 = slam_l1;  line2 = slam_l2;  end
+            2'd2:    begin line1 = imu_l1;   line2 = imu_l2;   end
+            default: begin line1 = lidar_l1; line2 = lidar_l2; end
         endcase
     end
 
@@ -373,6 +381,34 @@ module slam_top
     );
 
     // ----------------------------------------------------------------
+    // HDMI: map, robot and text, drawn in the fabric
+    // ----------------------------------------------------------------
+    logic [9:0] tmds_b, tmds_g, tmds_r;
+
+    hdmi_video video (
+        .clk, .rst,
+        .map_wr_en, .map_wr_addr, .map_wr_data,
+        .have_pose, .pose_x, .pose_y, .pose_theta,
+        .lidar_l1, .lidar_l2, .slam_l1, .slam_l2, .imu_l1, .imu_l2,
+        .tmds_b, .tmds_g, .tmds_r,
+        .dbg_de(), .dbg_hs(), .dbg_vs(), .dbg_rgb()
+    );
+
+    if (USE_MMCM) begin : g_hdmi
+        hdmi_serdes serdes (
+            .clk, .clk_x5, .rst(!locked_sync),
+            .tmds_b, .tmds_g, .tmds_r,
+            .hdmi_tx_clk_p, .hdmi_tx_clk_n, .hdmi_tx_d_p, .hdmi_tx_d_n
+        );
+    end else begin : g_no_hdmi
+        // Simulation: the picture is tested on its own in tb_hdmi
+        assign hdmi_tx_clk_p = 1'b0;
+        assign hdmi_tx_clk_n = 1'b1;
+        assign hdmi_tx_d_p   = '0;
+        assign hdmi_tx_d_n   = '1;
+    end
+
+    // ----------------------------------------------------------------
     // LEDs
     // ----------------------------------------------------------------
     logic heartbeat = 1'b0;
@@ -380,7 +416,7 @@ module slam_top
 
     assign led[0] = heartbeat;
     assign led[1] = crc_err_seen;
-    assign led[2] = rx_overflow || tx_overflow;
+    assign led[2] = rx_overflow;
     assign led[3] = frame_err_seen;
 
     logic near, mid;

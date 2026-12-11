@@ -1,6 +1,7 @@
 module data_mem #(
     parameter ADDRESS_WIDTH = 9,
-    parameter INIT_FILE = "data.hex"
+    parameter INIT_FILE = "data.hex",
+    parameter FALLING_EDGE = 0  // 0: combinational read, 1: block RAM read on the falling edge
 ) (
     input logic [31:0] a,          // ALU result
     input logic [31:0] wd,         // Write data
@@ -27,7 +28,8 @@ module data_mem #(
     localparam ROWS = 2 ** ADDRESS_WIDTH / 4;
     typedef logic [7:0] lane_t[ROWS];
 
-    // Load INIT_FILE (plain byte order, as before) and return one lane of it.
+`ifndef SYNTHESIS
+    // Simulation: load INIT_FILE (plain byte order, as before) and return one lane of it.
     // Done in a function because Vivado ignores the copy loop in an initial block.
     function automatic lane_t load_lane(input int lane_idx);
         logic [7:0] ram[2**ADDRESS_WIDTH];
@@ -37,6 +39,7 @@ module data_mem #(
         for (int r = 0; r < ROWS; r++) contents[r] = ram[4*r+lane_idx];
         return contents;
     endfunction
+`endif
 
     logic [ADDRESS_WIDTH-1:0] addr;
     assign addr = a[ADDRESS_WIDTH-1:0];
@@ -69,7 +72,17 @@ module data_mem #(
     logic [7:0] lane_rd [4];
 
     for (genvar i = 0; i < 4; i++) begin : lane
+`ifdef SYNTHESIS
+        // Vivado runs out of memory evaluating load_lane for 128 KiB, so synthesis
+        // loads one ready-split file per lane (made by fpga/Benchmarking/split_data.tcl)
+        logic [7:0] mem[ROWS];
+        if (INIT_FILE != "") begin : g_init
+            localparam LANE_FILE = {INIT_FILE, ".lane", 8'(48 + i)};  // 48 = "0"
+            initial $readmemh(LANE_FILE, mem);
+        end
+`else
         logic [7:0] mem[ROWS] = load_lane(i);
+`endif
 
         // Byte addr+k of the access lives in this lane; lanes before addr's own
         // lane hold the bytes that spill over into the next row.
@@ -83,11 +96,18 @@ module data_mem #(
             if (we && byte_we[k]) mem[row] <= wd[8*k+:8];
         end
 
-        assign lane_rd[i]  = mem[row];
+        if (FALLING_EDGE != 0) begin : g_read
+            // Block RAM needs a clocked read. Reading halfway through the cycle
+            // means the data is still ready before the next rising edge, as long
+            // as the address settles in the first half of the cycle.
+            always_ff @(negedge clk) lane_rd[i] <= mem[row];
+        end else begin : g_read
+            assign lane_rd[i] = mem[row];
+        end
         assign mem_byte[i] = lane_rd[addr[1:0]+2'(i)];
     end
 
-    // Combinational read
+    // Pick and extend the bytes (combinational in both read modes)
     always_comb begin
         case (data_ctrl)
             LB: begin

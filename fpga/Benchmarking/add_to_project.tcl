@@ -9,12 +9,6 @@ foreach f [glob [file join $pynq_rtl_dir *.sv]] {
     if {[llength [get_files -quiet $f]] == 0} { add_files -norecurse $f }
 }
 
-# Superscalar types header
-set types [file join $pynq_rtl_dir issue_types.svh]
-if {[llength [get_files -quiet $types]] == 0} { add_files -norecurse $types }
-set_property file_type {Verilog Header} [get_files $types]
-set_property include_dirs [list $pynq_rtl_dir] [current_fileset]
-
 # Board wrapper
 set wrapper [file join $pynq_fpga_dir pynq_top.sv]
 if {[llength [get_files -quiet $wrapper]] == 0} { add_files -norecurse $wrapper }
@@ -31,6 +25,8 @@ set_property top pynq_top [current_fileset]
 # VIO timer core
 source [file join $pynq_fpga_dir vio_timer.tcl]
 
+source [file join $pynq_fpga_dir split_data.tcl]
+
 # Pick the program (and data) loaded into the CPU memories
 proc use_program {name} {
     global pynq_fpga_dir
@@ -41,7 +37,10 @@ proc use_program {name} {
         return
     }
     set generics "INSTR_INIT_FILE=\"$prog\""
-    if {[file exists $data]} { append generics " DATA_INIT_FILE=\"$data\"" }
+    if {[file exists $data]} {
+        split_data $data
+        append generics " DATA_INIT_FILE=\"$data\""
+    }
     set_property generic $generics [current_fileset]
     puts "Program: $prog"
     if {[file exists $data]} { puts "Data:    $data" }

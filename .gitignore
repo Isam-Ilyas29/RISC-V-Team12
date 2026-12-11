@@ -17,3 +17,6 @@ fpga/Benchmarking/build/
 *.jou
 *.log
 .Xil/
+
+# Data memory split by split_data.tcl
+*.hex.lane[0-3]

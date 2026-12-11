@@ -273,23 +273,6 @@ def cmd_check(outdir):
     else:
         ok = False
         print(f"FAIL  map: {diff} of {len(want_map)} cells differ")
-    link = out / "sim_link.hex"
-    if link.exists():
-        import pc_link
-        frames, bad = pc_link.decode(bytes(int(x, 16) for x in link.read_text().split()))
-        poses = [" ".join(str(v) for v in f) for t, f in frames if t == pc_link.POSE]
-        rows = {}
-        for t, f in frames:
-            if t == pc_link.MAP_ROW:
-                rows[f[0]] = f[1]                       # Keep the latest copy of each row
-        g = P["GRID"]
-        streamed = [f"{c:02x}" for r in range(g) for c in rows.get(r, b"\x00" * g)]
-        if bad == 0 and poses == want and streamed == want_map:
-            print(f"PASS  PC link: {len(poses)} pose frames, {len(rows)} map rows, final map matches")
-        else:
-            ok = False
-            print(f"FAIL  PC link: {bad} bad frames, poses {'ok' if poses == want else 'differ'}, "
-                  f"{len(rows)} rows, {sum(a != b for a, b in zip(streamed, want_map))} map cells differ")
     print("ALL PASS" if ok else "FAILURES")
     return ok
 
