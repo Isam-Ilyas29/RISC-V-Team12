@@ -23,13 +23,22 @@ set_property -dict { PACKAGE_PIN Y17  IOSTANDARD LVCMOS33 } [get_ports {lcd_d[1]
 set_property -dict { PACKAGE_PIN U18  IOSTANDARD LVCMOS33 } [get_ports {lcd_d[2]}]; # JA pin 7 -> D6
 set_property -dict { PACKAGE_PIN U19  IOSTANDARD LVCMOS33 } [get_ports {lcd_d[3]}]; # JA pin 8 -> D7
 
-## LD19 LiDAR and PC link on Pmod JB (check pin 1 on the board's silkscreen)
+## LD19 LiDAR on Pmod JB (check pin 1 on the board's silkscreen)
 ## LD19 TX (3.3 V logic) -> JB pin 1. Pull-up keeps the line idle if the sensor is unplugged.
 set_property -dict { PACKAGE_PIN W14  IOSTANDARD LVCMOS33  PULLUP true } [get_ports lidar_rx]; # JB pin 1
-## FPGA TX -> USB-serial adapter RX (3.3 V adapter), 921600 baud 8N1
-set_property -dict { PACKAGE_PIN Y14  IOSTANDARD LVCMOS33 } [get_ports pc_tx];                  # JB pin 2
 
 ## I2C IMU on Pmod JB pins 3 and 4 (3.3 V). Most IMU boards have their own
 ## pull-ups; the internal ones here are weak and only a fallback.
 set_property -dict { PACKAGE_PIN T11  IOSTANDARD LVCMOS33  PULLUP true } [get_ports imu_scl]; # JB pin 3
 set_property -dict { PACKAGE_PIN T10  IOSTANDARD LVCMOS33  PULLUP true } [get_ports imu_sda]; # JB pin 4
+
+## HDMI OUT (the connector marked HDMI OUT, not HDMI IN). TMDS, driven by the
+## OSERDESE2 serialisers in hdmi_serdes.sv.
+set_property -dict { PACKAGE_PIN L16  IOSTANDARD TMDS_33 } [get_ports hdmi_tx_clk_p]
+set_property -dict { PACKAGE_PIN L17  IOSTANDARD TMDS_33 } [get_ports hdmi_tx_clk_n]
+set_property -dict { PACKAGE_PIN K17  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_p[0]}]
+set_property -dict { PACKAGE_PIN K18  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_n[0]}]
+set_property -dict { PACKAGE_PIN K19  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_p[1]}]
+set_property -dict { PACKAGE_PIN J19  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_n[1]}]
+set_property -dict { PACKAGE_PIN J18  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_p[2]}]
+set_property -dict { PACKAGE_PIN H18  IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_d_n[2]}]
