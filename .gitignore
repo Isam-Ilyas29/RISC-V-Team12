@@ -13,7 +13,7 @@ tb/program.hex
 tb/data.hex
 
 # Vivado project, reports and bitstream
-fpga/build/
+fpga/Superscalar/build/
 *.jou
 *.log
 .Xil/

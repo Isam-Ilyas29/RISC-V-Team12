@@ -7,7 +7,7 @@ if {[llength $argv] < 1} {
 }
 
 set script_dir [file normalize [file dirname [info script]]]
-set rtl_dir    [file normalize [file join $script_dir .. rtl]]
+set rtl_dir    [file normalize [file join $script_dir .. .. rtl]]
 set build_dir  [file join $script_dir build]
 set prog       [file normalize [lindex $argv 0]]
 set data       ""
