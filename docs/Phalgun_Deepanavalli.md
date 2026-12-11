@@ -582,7 +582,7 @@ To check the hardware, Python sends the original 64 coverage values to the board
 
 In simulation, the C++ testbench holds `host_word` steady with `host_pending` high until the CPU replies or 10,000 cycles elapse. Each template in the four-frame test uses a different byte lane. Sending frames matching templates 2, 1, 0 and 2 respectively allows me to check whether the CPU returns the same ID for the first and last frames, having accumulated the products for 2 other gestures in the interim ([test_cpu.cpp L20–37](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/efe7bf76b16f39071e1fd31d127eed8083e56125/fpga/gesture/test_cpu.cpp#L20-L37), [test_cpu.cpp L71–83](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/efe7bf76b16f39071e1fd31d127eed8083e56125/fpga/gesture/test_cpu.cpp#L71-L83)).
 
-To include the Python gesture cases as well as the filter and mailbox checks, I use the following command from the DE10 branch’s repository root. The script rebuilds the firmware and runs the simulated processor. Testing a physical board also requires programming it through Quartus. [test.sh L1–13](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/efe7bf76b16f39071e1fd31d127eed8083e56125/fpga/gesture/test.sh#L1-L13)
+To include the Python gesture cases as well as the filter and mailbox checks, I use the following command from the DE10 branch’s repository root. The script rebuilds the firmware and runs the simulated processor. Testing a physical board also requires programming it through Quartus. ![test.sh L1–13](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/efe7bf76b16f39071e1fd31d127eed8083e56125/fpga/gesture/test.sh#L1-L13)
 
 ```bash
 bash fpga/gesture/test.sh --python
@@ -592,11 +592,11 @@ bash fpga/gesture/test.sh --python
 
 Having captured the background with the green box empty, I held each of the 3 gestures within the box and used keys `1`, `2` & `3` to record examples of a fist, an open palm and a peace sign respectively. Each key press added a further example to the corresponding group, allowing me to vary the position of my hand between samples.
 
-![Gesture classifier training window with a green capture box and all three sample counts at zero](personal_statement_assets/gesture-training.jpg)
+![Gesture classifier training window with a green capture box and all three sample counts at zero](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/docs/personal_statement_assets/IMG-20261211-WA0031.jpg)
 
 *Figure 13. The training window before collecting the first sample. The 3 values in square brackets give the number of examples collected for each gesture.*
 
-[Watch the live gesture demonstration on the DE10-Lite (MP4, 21 seconds)](personal_statement_assets/gesture-demo.mp4)
+![Watch the live gesture demonstration on the DE10-Lite (MP4, 21 seconds)](https://github.com/Isam-Ilyas29/RISC-V-Team12/blob/main/tb/videos/VID-20261211-WA0027.mp4)
 
 Having trained the model again, I compared the gesture I held up to the webcam with the prediction displayed on screen. Of the 20 poses I tried, **all 20 were identified correctly (100%)**. What I found particularly interesting was that, on passing the 11 frames recorded in the earlier session through the same retrained classifier, the board returned open palm on every occasion, giving 5/11. Whilst the classifier was consistent across the 20 poses I tried live, I would need to repeat the exercise under different conditions to establish how well it generalises between sessions.
 
