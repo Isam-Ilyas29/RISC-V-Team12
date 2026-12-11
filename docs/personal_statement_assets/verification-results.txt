@@ -1,0 +1,123 @@
+Team 12 | Verification extracts
+
+MODULE TESTS
+GoogleTest output from the saved module run. The 2 automated F1 cases are counted separately.
+[       OK ] Alu.Add (252 ms)
+[       OK ] Alu.Subtract (195 ms)
+[       OK ] Alu.BitwiseAnd (128 ms)
+[       OK ] Alu.BitwiseOr (79 ms)
+[       OK ] Alu.BitwiseXor (95 ms)
+[       OK ] Alu.SignedLessThan (96 ms)
+[       OK ] Alu.UnsignedLessThan (76 ms)
+[       OK ] Alu.ShiftLeftLogical (51 ms)
+[       OK ] Alu.ShiftRightLogical (92 ms)
+[       OK ] Alu.ShiftRightArithmetic (121 ms)
+[       OK ] Alu.UnsupportedControlsDoNotRetainPreviousResult (111 ms)
+[       OK ] Branch.Equal (85 ms)
+[       OK ] Branch.NotEqual (90 ms)
+[       OK ] Branch.SignedLess (104 ms)
+[       OK ] Branch.SignedGreaterOrEqual (62 ms)
+[       OK ] Branch.UnsignedLess (47 ms)
+[       OK ] Branch.UnsignedGreaterOrEqual (49 ms)
+[       OK ] Branch.ReservedConditions (80 ms)
+[       OK ] ControlUnitTestbench.Lui (76 ms)
+[       OK ] ControlUnitTestbench.Auipc (65 ms)
+[       OK ] ControlUnitTestbench.Jal (52 ms)
+[       OK ] ControlUnitTestbench.Jalr (99 ms)
+[       OK ] ControlUnitTestbench.Branches (96 ms)
+[       OK ] ControlUnitTestbench.Loads (86 ms)
+[       OK ] ControlUnitTestbench.Stores (78 ms)
+[       OK ] ControlUnitTestbench.AluImmediate (72 ms)
+[       OK ] ControlUnitTestbench.AluRegister (78 ms)
+[       OK ] Memory.PreloadAndLittleEndianRead (102 ms)
+[       OK ] Memory.WriteEnableAndClockEdges (157 ms)
+[       OK ] Memory.IndependentWordsAndAddressLimits (117 ms)
+[       OK ] Memory.ByteLoads (82 ms)
+[       OK ] Memory.HalfwordLoads (106 ms)
+[       OK ] Memory.PartialStores (119 ms)
+[       OK ] Rom.FetchesCounterInstructions (454 ms)
+[       OK ] Rom.ByteOrderAndAddressLimits (124 ms)
+[       OK ] Mux.SelectsEitherWord (67 ms)
+[       OK ] Mux.TracksInputZero (79 ms)
+[       OK ] Mux.TracksInputOne (129 ms)
+[       OK ] ProgramCounter.ResetAndIncrement (76 ms)
+[       OK ] ProgramCounter.RelativeBranches (87 ms)
+[       OK ] ProgramCounter.RegisterJumps (79 ms)
+[       OK ] ProgramCounter.ResetPriority (83 ms)
+[       OK ] Registers.WriteEnableReadPortsAndZero (50 ms)
+[       OK ] Registers.WritesOnlyOnRisingEdge (84 ms)
+[       OK ] Immediate.ImmediateOffsets (98 ms)
+[       OK ] Immediate.BranchOffsets (86 ms)
+[       OK ] Immediate.JumpOffsets (113 ms)
+[       OK ] Immediate.StoreOffsets (84 ms)
+[       OK ] Immediate.UpperImmediate (50 ms)
+
+SINGLE-CYCLE CPU | 3436ff9
+Test,number of passing comparisons,total comparisons
+1_addi_bne,1,1
+2_li_add,1,1
+3_lbu_sb,1,1
+4_jal_ret,1,1
+5_pdf,1,1
+ResetDuringSequence,7,7
+SequenceAndRetrigger,39,39
+pdf,255,255
+
+F1 | SequenceAndRetrigger | lights.csv
+cycle,lights
+18,0
+221,1
+353,3
+485,7
+617,15
+749,31
+881,63
+1013,127
+1145,255
+1314,0
+1852,1
+1984,3
+2116,7
+2248,15
+2380,31
+2512,63
+2644,127
+2776,255
+3157,0
+
+ACCELERATOR SIMULATION
+CPU classified four successive frames correctly
+Four frames matched the Python convolution reference at all 256 positions
+
+EARLY BOARD RUN | 7 December 2026
+Lines from the saved board log, in recording order.
+Held fist, board read peace
+Held fist, board read peace
+Held fist, board read peace
+Held fist, board read peace
+Held fist, board read peace
+Held open palm, board read peace
+Held open palm, board read peace
+Held open palm, board read peace
+Held open palm, board read peace
+Held open palm, board read peace
+Held peace, board read peace
+1/11 labelled test poses correct
+
+PYTHON REPLAY | webcam.py at efe7bf7
+One training frame per class. The 11 test frames are distinct from the training frames.
+These are software predictions. No new board run was performed.
+Class IDs are 0 for fist, 1 for open palm and 2 for peace.
+Frame,recorded label,coverage prediction,edge prediction
+1,0,0,0
+2,0,0,0
+3,0,0,0
+4,0,0,0
+5,0,0,0
+6,1,1,1
+7,1,1,1
+8,1,1,1
+9,1,1,1
+10,1,1,1
+11,2,2,2
+Coverage 11/11 | Edge 11/11

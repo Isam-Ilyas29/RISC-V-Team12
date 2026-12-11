@@ -1,0 +1,22 @@
+[*] Team 12 single-cycle CPU
+[dumpfile] "f1.fst"
+[timestart] 0
+[size] 1690 530
+[pos] 0 0
+*-10.15 6793 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[signals_width] 365
+[sst_expanded] 0
+@28
+TOP.trigger
+@28
+TOP.rst
+@24
+TOP.a0[31:0]
+@28
+TEST_STATUS.check_valid
+@28
+TEST_STATUS.test_failed
+@28
+TEST_STATUS.test_done
+@28
+TEST_STATUS.test_pass

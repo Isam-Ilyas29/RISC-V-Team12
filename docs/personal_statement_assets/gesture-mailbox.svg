@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="463" viewBox="0 0 1080 463" role="img" aria-labelledby="title desc"><title id="title">What crosses the JTAG link</title><desc id="desc">Python sends the EDGE command and model once. Each new frame takes 16 words. The CPU acknowledges the first 15 words, then returns the gesture ID.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#315c77"/></marker></defs>
+<rect x="0" y="0" width="1080" height="463" fill="#ffffff" stroke="none" stroke-width="1" rx="0"/>
+<text x="30" y="43" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="700" fill="#102f48">What crosses the JTAG link</text>
+<path d="M30 64 L1050 64" stroke="#bbcdd9" stroke-width="1.5" fill="none"/>
+<text x="32" y="103" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" fill="#102f48">Start of session</text>
+<text x="1044" y="103" text-anchor="end" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="500" fill="#45667b">31 words from Python</text>
+<rect x="32" y="120" width="153" height="77" fill="#fff0dc" stroke="none" stroke-width="1" rx="7"/>
+<text x="108.5" y="151" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#a3480b">EDGE</text>
+<text x="108.5" y="180" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#a3480b">1 word</text>
+<rect x="201" y="120" width="268" height="77" fill="#e6f0fb" stroke="none" stroke-width="1" rx="7"/>
+<text x="335.0" y="151" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#164a74">Fist</text>
+<text x="335.0" y="180" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#164a74">1 bias + 9 weight words</text>
+<rect x="486" y="120" width="268" height="77" fill="#e6f0fb" stroke="none" stroke-width="1" rx="7"/>
+<text x="620.0" y="151" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#164a74">Open palm</text>
+<text x="620.0" y="180" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#164a74">1 bias + 9 weight words</text>
+<rect x="771" y="120" width="275" height="77" fill="#e6f0fb" stroke="none" stroke-width="1" rx="7"/>
+<text x="908.5" y="151" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#164a74">Peace</text>
+<text x="908.5" y="180" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#164a74">1 bias + 9 weight words</text>
+<text x="32" y="238" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" fill="#102f48">Each new frame</text>
+<text x="1044" y="238" text-anchor="end" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="500" fill="#45667b">16 words from Python</text>
+<rect x="32.0" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="61.5" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">1</text>
+<rect x="95.6" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="125.1" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">2</text>
+<rect x="159.2" y="255" width="59" height="46" fill="#fff0dc" stroke="none" stroke-width="1" rx="5"/>
+<text x="188.7" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#a3480b">3</text>
+<rect x="222.8" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="252.3" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">4</text>
+<rect x="286.4" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="315.9" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">5</text>
+<rect x="350.0" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="379.5" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">6</text>
+<rect x="413.6" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="443.1" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">7</text>
+<rect x="477.2" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="506.7" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">8</text>
+<rect x="540.8" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="570.3" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">9</text>
+<rect x="604.4" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="633.9" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">10</text>
+<rect x="668.0" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="697.5" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">11</text>
+<rect x="731.6" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="761.1" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">12</text>
+<rect x="795.2" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="824.7" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">13</text>
+<rect x="858.8000000000001" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="888.3000000000001" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">14</text>
+<rect x="922.4" y="255" width="59" height="46" fill="#f2f6fa" stroke="none" stroke-width="1" rx="5"/>
+<text x="951.9" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#294c63">15</text>
+<rect x="986.0" y="255" width="59" height="46" fill="#def4ed" stroke="none" stroke-width="1" rx="5"/>
+<text x="1015.5" y="286" text-anchor="middle" font-family="Consolas,monospace" font-size="21" font-weight="700" fill="#075e56">16</text>
+<path d="M32 310 L32 321" stroke="#294c63" stroke-width="2" fill="none"/>
+<path d="M32 321 L981 321" stroke="#294c63" stroke-width="2" fill="none"/>
+<path d="M981 321 L981 310" stroke="#294c63" stroke-width="2" fill="none"/>
+<text x="504" y="348" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#294c63">The CPU acknowledges each of the first 15 words after storing it in RAM.</text>
+<path d="M1016 307 L1016 359" stroke="#315c77" stroke-width="2.4" fill="none" marker-end="url(#arr)"/>
+<rect x="32" y="368" width="641" height="73" fill="#fff0dc" stroke="none" stroke-width="1" rx="7"/>
+<text x="51" y="396" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#a3480b">Word 3 carries cells 9–12</text>
+<text x="51" y="424" text-anchor="start" font-family="Consolas,monospace" font-size="21" font-weight="600" fill="#a3480b">0, 0, 0, 79   →   0x4F000000</text>
+<rect x="689" y="368" width="357" height="73" fill="#def4ed" stroke="none" stroke-width="1" rx="7"/>
+<text x="868" y="396" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="700" fill="#075e56">Reply to word 16</text>
+<text x="868" y="424" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#075e56">ID 2  ·  Peace</text>
+</svg>

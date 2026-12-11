@@ -1,0 +1,28 @@
+[*] Team 12 single-cycle CPU
+[dumpfile] "gaussian.fst"
+[timestart] 247433
+[size] 1690 530
+[pos] 0 0
+*-2 247450 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[signals_width] 365
+[sst_expanded] 0
+@28
+TOP.clk
+@22
+TOP.top.pc[31:0]
+@22
+TOP.top.alu_result[31:0]
+@22
+TOP.top.read_data[31:0]
+@22
+TOP.a0[31:0]
+@28
+TEST_STATUS.check_valid
+@28
+TEST_STATUS.check_pass
+@24
+TEST_STATUS.check_id[31:0]
+@24
+TEST_STATUS.actual[63:0]
+@24
+TEST_STATUS.expected[63:0]
