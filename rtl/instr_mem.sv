@@ -11,7 +11,7 @@ module instr_mem #(
 
 
     initial begin
-        $readmemh(INIT_FILE, instr_array);
+         $readmemh(INIT_FILE, instr_array);
     end
 
     always_comb begin
@@ -21,13 +21,6 @@ module instr_mem #(
             {instr_array[a[ADDRESS_WIDTH-1:0]+2]},
             {instr_array[a[ADDRESS_WIDTH-1:0]+1]},
             {instr_array[a[ADDRESS_WIDTH-1:0]]}
-        };
-
-        rd_next = {
-            {instr_array[a[ADDRESS_WIDTH-1:0]+7]},
-            {instr_array[a[ADDRESS_WIDTH-1:0]+6]},
-            {instr_array[a[ADDRESS_WIDTH-1:0]+5]},
-            {instr_array[a[ADDRESS_WIDTH-1:0]+4]}
         };
     end
 

@@ -1,9 +1,6 @@
-// Byte-addressed data memory, split into 4 byte-wide banks so it maps to block RAM
-// Reads and writes happen on the rising clock edge (falling edge if FALLING_EDGE = 1)
 module data_mem #(
     parameter ADDRESS_WIDTH = 9,
-    parameter INIT_FILE = "data.hex",
-    parameter FALLING_EDGE = 0
+    parameter INIT_FILE = "data.hex"
 ) (
     input logic [31:0] a,          // ALU result
     input logic [31:0] wd,         // Write data
@@ -22,103 +19,212 @@ module data_mem #(
     localparam LHU = 3'b101;
     localparam SB  = 3'b000;
     localparam SH  = 3'b001;
+    localparam SW  = 3'b010;
 
-    localparam ROW_WIDTH = ADDRESS_WIDTH - 2;
-    localparam ROWS = 2 ** ROW_WIDTH;
+    // The RAM is split into 4 byte-wide lanes: byte address A is in lane A%4,
+    // row A/4. Each lane is written at most once per clock, so Vivado can build
+    // it from RAM instead of thousands of registers (see original below).
+    localparam ROWS = 2 ** ADDRESS_WIDTH / 4;
+    typedef logic [7:0] lane_t[ROWS];
 
-    (* ram_style = "block" *) logic [7:0] bank0[ROWS-1:0];
-    (* ram_style = "block" *) logic [7:0] bank1[ROWS-1:0];
-    (* ram_style = "block" *) logic [7:0] bank2[ROWS-1:0];
-    (* ram_style = "block" *) logic [7:0] bank3[ROWS-1:0];
+    // Load INIT_FILE (plain byte order, as before) and return one lane of it.
+    // Done in a function because Vivado ignores the copy loop in an initial block.
+    function automatic lane_t load_lane(input int lane_idx);
+        logic [7:0] ram[2**ADDRESS_WIDTH];
+        lane_t contents;
+        for (int n = 0; n < 2 ** ADDRESS_WIDTH; n++) ram[n] = 8'h00;
+        if (INIT_FILE != "") $readmemh(INIT_FILE, ram);
+        for (int r = 0; r < ROWS; r++) contents[r] = ram[4*r+lane_idx];
+        return contents;
+    endfunction
 
-    // Load the init file as bytes, then split them across the banks
-    logic [7:0] init_bytes[2**ADDRESS_WIDTH-1:0];
-    initial begin
-        if (INIT_FILE != "") $readmemh(INIT_FILE, init_bytes);
-        for (int r = 0; r < ROWS; r++) begin
-            bank0[r] = init_bytes[4*r];
-            bank1[r] = init_bytes[4*r+1];
-            bank2[r] = init_bytes[4*r+2];
-            bank3[r] = init_bytes[4*r+3];
-        end
-    end
+    logic [ADDRESS_WIDTH-1:0] addr;
+    assign addr = a[ADDRESS_WIDTH-1:0];
 
-    // Row for each bank: banks below the offset use the next row
-    logic [ROW_WIDTH-1:0] row, row0, row1, row2, row3;
-    logic [1:0] offset;
-    assign row    = a[ADDRESS_WIDTH-1:2];
-    assign offset = a[1:0];
-    assign row0   = row + ROW_WIDTH'(offset > 2'd0);
-    assign row1   = row + ROW_WIDTH'(offset > 2'd1);
-    assign row2   = row + ROW_WIDTH'(offset > 2'd2);
-    assign row3   = row;
-
-    // Which byte of the word each bank holds
-    logic [1:0] j0, j1, j2, j3;
-    assign j0 = 2'd0 - offset;
-    assign j1 = 2'd1 - offset;
-    assign j2 = 2'd2 - offset;
-    assign j3 = 2'd3 - offset;
-
-    // Number of bytes a store writes
-    logic [2:0] store_bytes;
+    // Which bytes of the access to write: bit i set = write byte addr+i
+    logic [3:0] byte_we;
     always_comb begin
         case (data_ctrl)
-            SB:      store_bytes = 3'd1;
-            SH:      store_bytes = 3'd2;
-            default: store_bytes = 3'd4;  // sw
+            SB: begin
+                // sb (store byte)
+                byte_we = 4'b0001;
+            end
+            SH: begin
+                // sh (store half word)
+                byte_we = 4'b0011;
+            end
+            SW: begin
+                // sw (store word)
+                byte_we = 4'b1111;
+            end
+            default: begin
+                // sw (store word)
+                byte_we = 4'b1111;
+            end
         endcase
     end
 
-    // Write enable for each bank
-    logic we0, we1, we2, we3;
-    assign we0 = we && ({1'b0, j0} < store_bytes);
-    assign we1 = we && ({1'b0, j1} < store_bytes);
-    assign we2 = we && ({1'b0, j2} < store_bytes);
-    assign we3 = we && ({1'b0, j3} < store_bytes);
+    // Bytes addr+0 .. addr+3 of the access, as read from the RAM
+    logic [7:0] mem_byte[4];
+    logic [7:0] lane_rd [4];
 
-    // Registered bank outputs
-    logic [7:0] q0, q1, q2, q3;
-    logic [1:0] offset_q;
-    logic [2:0] ctrl_q;
+    for (genvar i = 0; i < 4; i++) begin : lane
+        logic [7:0] mem[ROWS] = load_lane(i);
 
-    logic mem_clk;
-    assign mem_clk = FALLING_EDGE ? !clk : clk;
+        // Byte addr+k of the access lives in this lane; lanes before addr's own
+        // lane hold the bytes that spill over into the next row.
+        logic [1:0] k;
+        logic [ADDRESS_WIDTH-3:0] row;
+        assign k   = 2'(i) - addr[1:0];
+        assign row = (i < addr[1:0]) ? addr[ADDRESS_WIDTH-1:2] + 1'b1 : addr[ADDRESS_WIDTH-1:2];
 
-    always_ff @(posedge mem_clk) begin
-        if (we0) bank0[row0] <= wd[8*j0+:8];
-        if (we1) bank1[row1] <= wd[8*j1+:8];
-        if (we2) bank2[row2] <= wd[8*j2+:8];
-        if (we3) bank3[row3] <= wd[8*j3+:8];
-        q0       <= bank0[row0];
-        q1       <= bank1[row1];
-        q2       <= bank2[row2];
-        q3       <= bank3[row3];
-        offset_q <= offset;
-        ctrl_q   <= data_ctrl;
+        // Sequential write (one write per lane per clock)
+        always_ff @(posedge clk) begin
+            if (we && byte_we[k]) mem[row] <= wd[8*k+:8];
+        end
+
+        assign lane_rd[i]  = mem[row];
+        assign mem_byte[i] = lane_rd[addr[1:0]+2'(i)];
     end
 
-    // Put the bytes back in address order
-    logic [7:0] banks[3:0];
-    logic [7:0] b0, b1, b2, b3;
-    assign banks[0] = q0;
-    assign banks[1] = q1;
-    assign banks[2] = q2;
-    assign banks[3] = q3;
-    assign b0 = banks[offset_q];
-    assign b1 = banks[offset_q+2'd1];
-    assign b2 = banks[offset_q+2'd2];
-    assign b3 = banks[offset_q+2'd3];
-
+    // Combinational read
     always_comb begin
-        case (ctrl_q)
-            LB:      rd = {{24{b0[7]}}, b0};
-            LH:      rd = {{16{b1[7]}}, b1, b0};
-            LW:      rd = {b3, b2, b1, b0};
-            LBU:     rd = {24'b0, b0};
-            LHU:     rd = {16'b0, b1, b0};
-            default: rd = {b3, b2, b1, b0};
+        case (data_ctrl)
+            LB: begin
+                // lb (load byte, sign extend)
+                rd = {{24{mem_byte[0][7]}}, {mem_byte[0]}};
+            end
+            LH: begin
+                // lh (load half word, sign extend)
+                rd = {{{16{mem_byte[1][7]}}}, {mem_byte[1]}, {mem_byte[0]}};
+            end
+            LW: begin
+                // lw (load word)
+                rd = {{mem_byte[3]}, {mem_byte[2]}, {mem_byte[1]}, {mem_byte[0]}};
+            end
+            LBU: begin
+                // lbu (load byte, zero extend)
+                rd = {24'b0, {mem_byte[0]}};
+            end
+            LHU: begin
+                // lhu (load half word, zero extend)
+                rd = {16'b0, {mem_byte[1]}, {mem_byte[0]}};
+            end
+            default: begin
+                rd = {{mem_byte[3]}, {mem_byte[2]}, {mem_byte[1]}, {mem_byte[0]}};
+            end
         endcase
     end
 
 endmodule
+
+// ============================================================================
+// ORIGINAL VERSION (kept for reference, not compiled)
+//
+// Functionally identical, but a store writes up to 4 bytes of the single `ram`
+// array in one clock. FPGA RAMs allow one write per clock, so Vivado built it
+// from registers instead [Synth 8-4767].
+// ============================================================================
+//
+// module data_mem #(
+//     parameter ADDRESS_WIDTH = 9,
+//     parameter INIT_FILE = "data.hex"
+// ) (
+//     input logic [31:0] a,          // ALU result
+//     input logic [31:0] wd,         // Write data
+//     input logic        we,         // Write enable
+//     input logic [ 2:0] data_ctrl,  // Data control (synonymous to funct3)
+//     input logic        clk,
+//
+//     output logic [31:0] rd  // Read data
+// );
+//
+//     // data_ctrl
+//     localparam LB  = 3'b000;
+//     localparam LH  = 3'b001;
+//     localparam LW  = 3'b010;
+//     localparam LBU = 3'b100;
+//     localparam LHU = 3'b101;
+//     localparam SB  = 3'b000;
+//     localparam SH  = 3'b001;
+//     localparam SW  = 3'b010;
+//
+//     logic [7:0] ram[2**ADDRESS_WIDTH-1:0];
+//
+//     initial begin
+//         if (INIT_FILE != "") $readmemh(INIT_FILE, ram);
+//     end
+//
+//     // Sequential write
+//     always_ff @(posedge clk) begin
+//         if (we) begin
+//             case (data_ctrl)
+//                 SB: begin
+//                     // sb (store byte)
+//                     ram[a[ADDRESS_WIDTH-1:0]] <= wd[7:0];
+//                 end
+//                 SH: begin
+//                     // sh (store half word)
+//                     ram[a[ADDRESS_WIDTH-1:0]+1] <= wd[15:8];
+//                     ram[a[ADDRESS_WIDTH-1:0]]   <= wd[7:0];
+//                 end
+//                 SW: begin
+//                     // sw (store word)
+//                     ram[a[ADDRESS_WIDTH-1:0]+3] <= wd[31:24];
+//                     ram[a[ADDRESS_WIDTH-1:0]+2] <= wd[23:16];
+//                     ram[a[ADDRESS_WIDTH-1:0]+1] <= wd[15:8];
+//                     ram[a[ADDRESS_WIDTH-1:0]]   <= wd[7:0];
+//                 end
+//                 default: begin
+//                     // sw (store word)
+//                     ram[a[ADDRESS_WIDTH-1:0]+3] <= wd[31:24];
+//                     ram[a[ADDRESS_WIDTH-1:0]+2] <= wd[23:16];
+//                     ram[a[ADDRESS_WIDTH-1:0]+1] <= wd[15:8];
+//                     ram[a[ADDRESS_WIDTH-1:0]]   <= wd[7:0];
+//                 end
+//             endcase
+//         end
+//     end
+//
+//     // Combinational read
+//     always_comb begin
+//         case (data_ctrl)
+//             LB: begin
+//                 // lb (load byte, sign extend)
+//                 rd = {{24{ram[a[ADDRESS_WIDTH-1:0]][7]}}, {ram[a[ADDRESS_WIDTH-1:0]]}};
+//             end
+//             LH: begin
+//                 // lh (load half word, sign extend)
+//                 rd = {
+//                     {{16{ram[a[ADDRESS_WIDTH-1:0]+1][7]}}}, {ram[a[ADDRESS_WIDTH-1:0]+1]}, {ram[a[ADDRESS_WIDTH-1:0]]}
+//                 };
+//             end
+//             LW: begin
+//                 // lw (load word)
+//                 rd = {
+//                     {ram[a[ADDRESS_WIDTH-1:0]+3]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]+2]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]+1]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]]}
+//                 };
+//             end
+//             LBU: begin
+//                 // lbu (load byte, zero extend)
+//                 rd = {24'b0, {ram[a[ADDRESS_WIDTH-1:0]]}};
+//             end
+//             LHU: begin
+//                 // lhu (load half word, zero extend)
+//                 rd = {16'b0, {ram[a[ADDRESS_WIDTH-1:0]+1]}, {ram[a[ADDRESS_WIDTH-1:0]]}};
+//             end
+//             default: begin
+//                 rd = {
+//                     {ram[a[ADDRESS_WIDTH-1:0]+3]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]+2]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]+1]},
+//                     {ram[a[ADDRESS_WIDTH-1:0]]}
+//                 };
+//             end
+//         endcase
+//     end
+//
+// endmodule

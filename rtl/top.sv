@@ -8,6 +8,11 @@ module top #(
     input  logic                  rst,
     input  logic                  trigger,
     output logic [DATA_WIDTH-1:0] a0
+    // Memory-mapped I/O (SLAM accelerator registers)
+    output logic [15:0]           io_addr,
+    output logic [DATA_WIDTH-1:0] io_wdata,
+    output logic                  io_we,
+    input  logic [DATA_WIDTH-1:0] io_rdata
 );
     // Signals -------------------------------------------------------------------------------------------------
 
@@ -29,7 +34,7 @@ module top #(
     logic [DATA_WIDTH-1:0] rd1_e, rd2_e, imm_ext_e, src_a_e, write_data_e, src_b_e, alu_result_e, ex_result_e;
     logic [DATA_WIDTH-1:0] ex_result_m, write_data_m, read_data_m, ex_result1_m, write_data1_m, ex_result2_m, write_data2_m, ex_result_w, read_data_w, result_w;
     logic [DATA_WIDTH-1:0] memory_data_m, memory_data1_m, memory_data2_m, memory_data_w, load_data_w;
-    logic trigger_address, trigger_address_w;
+    logic trigger_address, trigger_address_w, io_address;
     // Hazard unit
     logic [1:0] forward_a_e, forward_b_e;
     logic stall_f, stall_d, flush_d, flush_e;
@@ -38,7 +43,11 @@ module top #(
     // The button value goes through the M -> W register; the RAM's read data
     // comes out of the RAM's own output register in W (see data_mem).
     assign trigger_address = ex_result_m == 32'h00020000;
+    assign io_address = alu_result[31:16] == 16'h0002 && !trigger_address;
     assign read_data_m = {{(DATA_WIDTH - 1) {1'b0}}, trigger};
+    assign io_addr = alu_result[15:0];
+    assign io_wdata = rd2;
+    assign io_we = mem_write && !rst && io_address;
 
     // Next PC: PC+4 / PCE+imm (branch, jal) / ALU result (jalr), decided in Execute
     program_counter pc_unit (
