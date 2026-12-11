@@ -450,4 +450,4 @@ If I had more time, I would continue with:
 
 I have used Claude throughout the project mostly as a tool for learning and understanding how to implement new concepts, particularly for the stretch goals and further extensions. This was my first time working with an FPGA and Vivado, thus I have found it particularly useful to have Claude guide me through what exactly is needed to synthesize our RISC-V CPU designs in Vivado, such as with the FPGA wrapper and constraint files.
 
-Additionally, I have used AI to handle menial tasks such as pushing large files to Github, drafting documentations and diagrams, and assist in handling merge conflicts with my project team members.
+Additionally, I have used AI to handle menial tasks such as pushing large files to Github, drafting documentations and diagrams, and assist in handling merge conflicts with my project team members. For example, I gave Claude our single cycle CPU files and drafted the initial block diagrams, then drew them by hand in Issie. I also looked at previous teams and their documentations, and asked Claude to generate templates for how we should write our documentation.
