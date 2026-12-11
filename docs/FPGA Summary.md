@@ -335,10 +335,10 @@ Before the cache was connected, the same CPU only reached 34.5 MHz (divider 29.0
 | Cycles | 99,978,338 | 146,251,353 | 82,612,979 | 99,520,167 |
 | Instructions per cycle | 1.00 | 0.68 | 1.21 | 1.00 |
 | Cycles with two instructions | - | - | 24.8% | 8.2% |
-| Time | 4.00 s* | 2.194 s | **1.652 s** | 2.29 s* |
+| Time | 4.00 s | 2.194 s | **1.652 s** | 2.29 s* |
 | Speed-up | 1.00× | 1.82× | **2.42×** | 1.75× |
 
-\* Calculated from the simulated cycle count and the clock speed. The other times were measured on the board, where the cycle count matched the simulation to within 3 cycles. Those 3 come from the timer starting and stopping.
+\* Calculated from the simulated cycle count and the clock speed. The other times were measured on the board. For the pipelined CPU and the superscalar, the cycle count matched the simulation to within 3 cycles. Those 3 come from the timer starting and stopping.
 
 - **Pipelined:** it has the fastest clock, but stalls and flushes mean it needs 46% more cycles than the single-cycle CPU.
 - **Superscalar:** this is the fastest. It needs 44% fewer cycles than the pipeline, because it can pair any instruction with an ALU instruction. It also met timing at 55.6 MHz, where we expect about 1.49 s.
