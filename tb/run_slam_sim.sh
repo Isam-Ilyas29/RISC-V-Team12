@@ -19,7 +19,6 @@ xvlog -sv "$rtl/slam_pkg.sv" "$rtl/rotator.sv" "$rtl/scan_builder.sv" \
     "$cpu/alu.sv" "$cpu/branch_unit.sv" "$cpu/control_unit.sv" "$cpu/data_mem.sv" \
     "$cpu/instr_mem.sv" "$cpu/mux.sv" "$cpu/pc.sv" "$cpu/reg_file.sv" "$cpu/sign_extend.sv" \
     "$cpu/top.sv" "$rtl/slam_accel.sv" "$rtl/slam_system.sv" \
-    "$rtl/sync_fifo.sv" "$rtl/uart_tx.sv" "$rtl/uart_rx.sv" "$rtl/pc_link.sv" \
     "$root/lidar/tb/tb_slam_core.sv" > xvlog.log || { grep ERROR xvlog.log; exit 1; }
 xelab tb_slam_core -s tb_slam_core > xelab.log || { grep ERROR xelab.log; exit 1; }
 xsim tb_slam_core -R -testplusarg "DIR=$out" > xsim.log

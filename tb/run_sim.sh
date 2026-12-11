@@ -16,11 +16,11 @@ python3 "$root/lidar/tools/ld19_model.py" gen "$out"
 
 bash "$root/lidar/sw/build.sh"
 src="$root/lidar/src"
-cp "$src/sincos_q14.hex" "$src/slam_cpu.hex" "$out/"
+cp "$src/sincos_q14.hex" "$src/slam_cpu.hex" "$src/font8x16.hex" "$out/"
 cd "$out"
 xvlog -sv \
     "$src/ld19_pkg.sv" \
-    "$src/uart_rx.sv" "$src/uart_tx.sv" "$src/sync_fifo.sv" \
+    "$src/uart_rx.sv" "$src/sync_fifo.sv" \
     "$src/ld19_framer.sv" "$src/scan_nearest.sv" \
     "$src/bin2bcd.sv" "$src/lidar_pipeline.sv" \
     "$src/imu_config_pkg.sv" "$src/i2c_master.sv" \
@@ -29,8 +29,8 @@ xvlog -sv \
     "$src/alu.sv" "$src/branch_unit.sv" "$src/control_unit.sv" \
     "$src/data_mem.sv" "$src/instr_mem.sv" "$src/mux.sv" "$src/pc.sv" \
     "$src/reg_file.sv" "$src/sign_extend.sv" "$src/top.sv" \
-    "$src/slam_accel.sv" "$src/slam_system.sv" "$src/pc_link.sv" \
-    "$src/lcd_hd44780.sv" "$src/slam_top.sv" \
+    "$src/slam_accel.sv" "$src/slam_system.sv" \
+    "$src/lcd_hd44780.sv" "$src/tmds_encoder.sv" "$src/hdmi_video.sv" "$src/slam_top.sv" \
     "$root/lidar/tb/tb_slam_top.sv" > xvlog.log || { grep -E "ERROR" xvlog.log; exit 1; }
 xelab tb_slam_top -s tb_slam_top > xelab.log || { grep -E "ERROR" xelab.log; exit 1; }
 xsim tb_slam_top -R -testplusarg "DIR=$out" > xsim.log

@@ -1,16 +1,27 @@
 `timescale 1ns / 1ps
 
+// End-to-end test of slam_top: the LiDAR path, bit-exact (Stage 1), with the
+// IMU and SLAM blocks in place (no IMU attached: the I2C lines just float high).
+//
+// Plays stim.hex (made by tools/ld19_model.py gen) into the LiDAR RX pin as
+// real 8N1 serial frames, and records:
+//   sim_points.txt  every point the framer emits
+//   sim_scans.txt   every finished revolution
+//   sim_lcd.txt     the LCD's two lines at the end (decoded by an HD44780 model)
+// tools/ld19_model.py check then compares them with the golden model.
+//
+// The clock is scaled down so one LD19 bit is 16 clocks and one PC bit is 4,
+// which keeps the run short while keeping every ratio the same as on the board.
+
 module tb_slam_top;
 
     localparam int LIDAR_BAUD = 230_400;
-    localparam int PC_BAUD    = 921_600;
     localparam int CLK_HZ     = LIDAR_BAUD * 16;
     localparam int BIT_CLKS   = CLK_HZ / LIDAR_BAUD;
 
     logic       clk = 0;
     logic [3:0] btn = 0;
     logic       lidar_rx = 1'b1;
-    logic       pc_tx;
     logic [3:0] led;
     logic led4_r, led4_g, led4_b, led5_r, led5_g, led5_b;
     logic       lcd_rs, lcd_e;
@@ -19,14 +30,19 @@ module tb_slam_top;
     pullup (imu_scl);
     pullup (imu_sda);
 
-    slam_top #(.CLK_HZ(CLK_HZ), .USE_MMCM(0), .LIDAR_BAUD(LIDAR_BAUD), .PC_BAUD(PC_BAUD)) dut (
-        .CLK125MHZ(clk), .btn, .lidar_rx, .pc_tx, .imu_scl, .imu_sda, .led,
+    slam_top #(.CLK_HZ(CLK_HZ), .USE_MMCM(0), .LIDAR_BAUD(LIDAR_BAUD)) dut (
+        .CLK125MHZ(clk), .btn, .lidar_rx, .imu_scl, .imu_sda, .led,
         .led4_r, .led4_g, .led4_b, .led5_r, .led5_g, .led5_b,
-        .lcd_rs, .lcd_e, .lcd_d
+        .lcd_rs, .lcd_e, .lcd_d,
+        .hdmi_tx_clk_p(), .hdmi_tx_clk_n(), .hdmi_tx_d_p(), .hdmi_tx_d_n()
     );
 
     always #5 clk = ~clk;
-    int f_points, f_scans, f_tx;
+
+    // ----------------------------------------------------------------
+    // Recorders
+    // ----------------------------------------------------------------
+    int f_points, f_scans;
 
     always @(posedge clk) begin
         if (dut.pipe.pt_valid)
@@ -36,25 +52,16 @@ module tb_slam_top;
                       dut.pipe.nearest_angle, dut.pipe.scan_points);
     end
 
-    logic [7:0] tx_byte;
-    logic       tx_valid, tx_frame_err;
-    uart_rx #(.CLK_HZ(CLK_HZ), .BAUD(PC_BAUD)) pc_decoder (
-        .clk, .rst(1'b0), .rx(pc_tx), .data(tx_byte), .valid(tx_valid), .frame_err(tx_frame_err)
-    );
-    int tx_bytes = 0, rx_bytes = 0, rx_frame_errs = 0, popped = 0;
+    int rx_bytes = 0, rx_frame_errs = 0, popped = 0;
     always @(posedge clk) begin
         if (dut.pipe.rx_valid)     rx_bytes++;
         if (dut.pipe.rx_frame_err) rx_frame_errs++;
         if (dut.pipe.fifo_pop)     popped++;
     end
-    always @(posedge clk) begin
-        if (tx_valid) begin
-            $fdisplay(f_tx, "%02x", tx_byte);
-            tx_bytes++;
-        end
-        if (tx_frame_err) $display("ERROR: framing error on the PC link");
-    end
 
+    // ----------------------------------------------------------------
+    // HD44780 model (write-only, 4-bit after the init nibbles)
+    // ----------------------------------------------------------------
     logic [7:0] ddram[128];
     int         cursor = 0;
     bit         four_bit = 0, have_high = 0;
@@ -92,14 +99,17 @@ module tb_slam_top;
         return s;
     endfunction
 
+    // ----------------------------------------------------------------
+    // Stimulus
+    // ----------------------------------------------------------------
     task automatic send_byte(input logic [7:0] b);
-        lidar_rx = 1'b0;                               
+        lidar_rx = 1'b0;                                   // start bit
         repeat (BIT_CLKS) @(posedge clk);
         for (int i = 0; i < 8; i++) begin
             lidar_rx = b[i];
             repeat (BIT_CLKS) @(posedge clk);
         end
-        lidar_rx = 1'b1;                              
+        lidar_rx = 1'b1;                                   // stop bit
         repeat (BIT_CLKS) @(posedge clk);
     endtask
 
@@ -118,21 +128,21 @@ module tb_slam_top;
 
         f_points = $fopen({dir, "/sim_points.txt"}, "w");
         f_scans  = $fopen({dir, "/sim_scans.txt"}, "w");
-        f_tx     = $fopen({dir, "/sim_tx.hex"}, "w");
 
         repeat (50) @(posedge clk);
         $display("Sending %0d bytes", stim.size());
         foreach (stim[i]) begin
             send_byte(stim[i]);
-            if (i % 200 == 199) repeat (37) @(posedge clk); 
+            if (i % 200 == 199) repeat (37) @(posedge clk);  // Occasional idle gap
         end
 
+        // Let the LCD refresh twice
         repeat (60_000) @(posedge clk);
 
         $display("LiDAR bytes received %0d (framing errors %0d), taken by framer %0d",
                  rx_bytes, rx_frame_errs, popped);
-        $display("good packets %0d, CRC errors %0d, PC bytes %0d",
-                 dut.pipe.good_count, dut.pipe.crc_err_count, tx_bytes);
+        $display("good packets %0d, CRC errors %0d",
+                 dut.pipe.good_count, dut.pipe.crc_err_count);
         $display("SLAM poses %0d, IMU %s", dut.pose_index + dut.have_pose,
                  dut.imu_ready ? "ready" : "not responding (none attached)");
         $display("LEDs: LD0..3 = %b, LD4 r/g = %b%b, LD5 r = %b", led, led4_r, led4_g, led5_r);
@@ -144,7 +154,6 @@ module tb_slam_top;
         $fclose(fd);
         $fclose(f_points);
         $fclose(f_scans);
-        $fclose(f_tx);
         $finish;
     end
 

@@ -1,4 +1,14 @@
 `timescale 1ns / 1ps
+
+// Stage 3 test: scan_builder + slam_system (the RISC-V CPU running
+// lidar/sw/slam_loop.s, with slam_accel) on a synthetic run through a furnished
+// room (slam_model.py gen). Points come with the gyro yaw of their instant.
+// Records sim_poses.txt and, at the end, the whole map in sim_map.hex for
+// slam_model.py check.
+//
+// Points arrive every POINT_GAP cycles. Before a point that ends a revolution
+// the bench waits for the core to be idle, so no scan is dropped (on the real
+// hardware the core takes a few ms per scan and a revolution takes 100 ms).
 module tb_slam_core;
     import slam_pkg::*;
 
@@ -20,10 +30,8 @@ module tb_slam_core;
     logic        [15:0] pose_index, pose_theta;
     logic signed [31:0] pose_x, pose_y;
     logic        [31:0] pose_score;
-    logic [2*GRID_BITS-1:0] map_rd_addr, tb_map_addr = 0, link_map_addr;
+    logic [2*GRID_BITS-1:0] map_rd_addr = 0;
     logic [7:0]  map_rd_data;
-    bit          dumping = 0;
-    assign map_rd_addr = dumping ? tb_map_addr : link_map_addr;
 
     scan_builder builder (
         .clk, .rst, .pt_valid, .pt_angle, .pt_dist, .yaw,
@@ -37,28 +45,6 @@ module tb_slam_core;
         .pose_valid, .pose_index, .pose_x, .pose_y, .pose_theta, .pose_score, .pose_matched,
         .map_idle, .map_rd_addr, .map_rd_data
     );
-
-    // PC link at 4 clocks per bit, decoded by the design's own receiver
-    logic       link_tx, link_byte_valid, have_pose = 0;
-    logic [7:0] link_byte;
-    int         rows_sent = 0;
-    always @(posedge clk) if (pose_valid) have_pose <= 1;
-
-    pc_link #(.CLK_HZ(4), .BAUD(1)) link (
-        .clk, .rst, .pt_valid(1'b0), .pt_angle('0), .pt_dist('0), .pt_intensity('0),
-        .pose_valid, .pose_index, .pose_x, .pose_y, .pose_theta, .pose_score, .pose_matched,
-        .imu_valid(1'b0), .imu_time_us('0), .ax('0), .ay('0), .az('0), .gx('0), .gy('0), .gz('0), .yaw('0),
-        .map_enable(have_pose), .map_idle, .map_rd_addr(link_map_addr), .map_rd_data,
-        .tx(link_tx), .overflow()
-    );
-    uart_rx #(.CLK_HZ(4), .BAUD(1)) link_rx (
-        .clk, .rst(1'b0), .rx(link_tx), .data(link_byte), .valid(link_byte_valid), .frame_err()
-    );
-    int f_link;
-    always @(posedge clk) begin
-        if (link_byte_valid && !dumping) $fdisplay(f_link, "%02x", link_byte);  // The bench owns the map port while dumping
-        if (link.sending_map_done) rows_sent++;
-    end
 
     int f_poses;
     longint busy_cycles = 0, scan_cycles_max = 0, scan_cycles = 0;
@@ -87,7 +73,6 @@ module tb_slam_core;
         bit have_prev = 0;
         if (!$value$plusargs("DIR=%s", dir)) dir = ".";
         f_poses = $fopen({dir, "/sim_poses.txt"}, "w");
-        f_link  = $fopen({dir, "/sim_link.hex"}, "w");
         fd = $fopen({dir, "/slam_points.txt"}, "r");
         if (fd == 0) $fatal(1, "Run slam_model.py gen first");
 
@@ -117,26 +102,19 @@ module tb_slam_core;
         repeat (5) @(posedge clk);
         while (!ready) @(posedge clk);
 
-        // Let the link send every row of the final map once more
-        begin
-            int start = rows_sent;
-            wait (rows_sent >= start + GRID + 1);
-        end
         repeat (400) @(posedge clk);
 
         // Read the map out through the idle port
-        dumping = 1;
         fd = $fopen({dir, "/sim_map.hex"}, "w");
         // The address is set between edges; the RAM reads it at the next edge
         for (int i = 0; i < GRID * GRID; i++) begin
-            tb_map_addr <= i;
+            map_rd_addr <= i;
             @(posedge clk);
             #1;
             $fdisplay(fd, "%02h", map_rd_data);
         end
         $fclose(fd);
         $fclose(f_poses);
-        $fclose(f_link);
         $display("overruns %0d, longest scan %0d cycles (%.2f ms at 25 MHz)",
                  overruns, scan_cycles_max, $itor(scan_cycles_max) / 25000.0);
         $finish;
